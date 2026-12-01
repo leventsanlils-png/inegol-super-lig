@@ -185,7 +185,7 @@ function kAd(k) { return k === 'ilkokul' ? 'İlkokul' : 'Ortaokul'; }
 function bugunIso() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function varsayilan() {
   return {
-    basvuruKarar: {}, ozet: {}, okulKayit: {}, ekOkullar: { ilkokul: [], ortaokul: [] }, logo: '', ogrenciler: [], danismanlar: [], oyunlar: [], kontenjan: {}, skor: {}, duyurular: [], hakemler: [],
+    basvuruKarar: {}, ozet: {}, danismanAcik: [], okulKayit: {}, ekOkullar: { ilkokul: [], ortaokul: [] }, logo: '', ogrenciler: [], danismanlar: [], oyunlar: [], kontenjan: {}, skor: {}, duyurular: [], hakemler: [],
     kura: { sec: { ilkokul: {}, ortaokul: {} }, sonuc: { ilkokul: null, ortaokul: null }, baslangic: bugunIso() },
     ayar: { sezon: '2026–2027', turAraligi: 15, maxGrup: 5, galibiyet: 1, beraberlik: 0.5, maglubiyet: 0, bay: 1 }
   };
@@ -218,7 +218,7 @@ function toast(t, hata) {
   clearTimeout(toastT); toastT = setTimeout(function () { el.classList.remove('show'); }, 1600);
 }
 /* ---------- Bulut kaydı ---------- */
-var BOLUMLER = ['okulKayit', 'ekOkullar', 'logo', 'ogrenciler', 'danismanlar', 'oyunlar', 'kontenjan', 'skor', 'duyurular', 'hakemler', 'kura', 'ayar', 'basvuruKarar', 'ozet'];
+var BOLUMLER = ['okulKayit', 'ekOkullar', 'logo', 'ogrenciler', 'danismanlar', 'oyunlar', 'kontenjan', 'skor', 'duyurular', 'hakemler', 'kura', 'ayar', 'basvuruKarar', 'ozet', 'danismanAcik'];
 var bulut = { db: null, durum: 'baglaniyor', son: {}, hazir: {} };
 /* Yetki: yerel (bulutsuz cihaz) ve yönetici (uygulama sahibi) kayıt değiştirebilir; ziyaretçi yalnızca başvuru gönderir */
 var rol = 'yukleniyor', benimId = null, benimBasvurular = [], tumBasvurular = [];
@@ -226,7 +226,7 @@ function yetkili() { return rol === 'yonetici' || rol === 'yerel'; }
 function yerelKaydet() { try { localStorage.setItem(KEY, JSON.stringify(D)); depolamaVar = true; return true; } catch (e) { depolamaVar = false; return false; } }
 function kaydet() {
   if (!yetkili()) return;
-  D.ozet = ozetHesapla();
+  D.ozet = ozetHesapla(); D.danismanAcik = danismanAcikHesapla();
   var yerel = yerelKaydet();
   if (!bulut.db) {
     if (yerel) toast(bulut.durum === 'baglaniyor' ? 'Cihaza kaydedildi, buluta bağlanılıyor…' : 'Bu cihaza kaydedildi'); else toast('Kaydedilemedi: tarayıcı depolamaya izin vermiyor', true);
@@ -264,8 +264,10 @@ var FIREBASE_CONFIG = { apiKey: 'AIzaSyDBIZDNSj7H293bVj39RbuzQu8Na70isXY', authD
 var FIREBASE_SURUM = '10.14.1';
 var GIZLI_BOLUMLER = ['ogrenciler', 'danismanlar', 'hakemler'];
 /* Yönetici dışındakilerin görebildiği veriler ve sayfalar: kura, fikstür (takvim) ve puan tablosu */
-var ACIK_BOLUMLER = ['kura', 'skor', 'ayar', 'logo'];
-var ACIK_ROTALAR = { home: 1, kura: 1, takvim: 1, sonuclar: 1 };
+var ACIK_BOLUMLER = ['kura', 'skor', 'ayar', 'logo', 'okulKayit', 'ekOkullar', 'ozet', 'kontenjan', 'danismanAcik'];
+var ACIK_ROTALAR = { home: 1, kura: 1, takvim: 1, sonuclar: 1, danismanListe: 1 };
+/* Danışmanların herkese açık listesi: yalnızca ad, branş ve okul (telefon ve e-posta gizli kalır) */
+function danismanAcikHesapla() { return D.danismanlar.map(function (r) { return { ad: r.ad || '', brans: r.brans || '', okul: r.okul || '' }; }); }
 var benimEposta = '', abonelikler = [];
 function gizliMi() { return bulut.mod === 'firebase' && rol !== 'yonetici'; }
 function ozetHesapla() {
@@ -334,7 +336,7 @@ function firebaseBaglan() {
       /* Yönetici, e-postaya bakılmadan tanınır: yalnızca yöneticinin okuyabildiği kaydı okuyabilen kişi yöneticidir (kuralı Firebase uygular) */
       if (!u) { rol = 'ziyaretci'; abone(db); bulutGoster(); ciz(); return; }
       rol = 'yukleniyor'; bulutGoster(); ciz();
-      db.doc('superlig/ogrenciler').get().then(function () { rol = 'yonetici'; }, function () { rol = 'ziyaretci'; }).then(function () { abone(db); bulutGoster(); ciz(); });
+      db.doc('superlig/ogrenciler').get().then(function () { rol = 'yonetici'; D.ozet = ozetHesapla(); D.danismanAcik = danismanAcikHesapla(); }, function () { rol = 'ziyaretci'; }).then(function () { abone(db); bulutGoster(); ciz(); });
     });
   }).catch(function () { clearTimeout(zaman); yerelMod(); });
 }
@@ -418,7 +420,7 @@ function kilitUygula(rotaAd) {
   main.querySelectorAll('[data-act=kuraCek],[data-act=kuraIptal]').forEach(function (el) { var kart = el.closest('.card'); if (kart && kart.closest('#main')) kart.remove(); });
   main.querySelectorAll('a[href^="tel:"],a[href^="mailto:"]').forEach(function (a) { a.removeAttribute('href'); a.textContent = 'gizli'; a.style.color = '#4A5672'; });
   if (gizliMi() && SERBEST_SUB[rotaAd]) main.querySelectorAll('.empty').forEach(function (el) { if (/Henüz/.test(el.textContent)) el.textContent = 'Kayıtlı liste kişisel bilgi içerdiği için yalnızca yöneticiye görünür.'; });
-  main.insertAdjacentHTML('afterbegin', '<div class="msg ro" role="note">' + (rol === 'yukleniyor' ? 'Yetki kontrol ediliyor…' : '<b>Görüntüleme modu.</b> Kura, lig fikstürü ve puan tablosunu görebilirsiniz; kayıtları yalnızca yönetici değiştirebilir.') +
+  main.insertAdjacentHTML('afterbegin', '<div class="msg ro" role="note">' + (rol === 'yukleniyor' ? 'Yetki kontrol ediliyor…' : '<b>Görüntüleme modu.</b> Okul sayılarını, danışman listesini, kurayı, lig fikstürünü ve puan tablosunu görebilirsiniz; kayıtları yalnızca yönetici değiştirebilir.') +
     (bulut.mod === 'firebase' ? '<div class="row" style="margin-top:8px">' + (benimId ? '' : '<span style="font-size:14px">Yöneticiyseniz giriş yapın:</span> ') + hesapHtml() + '</div>' : '') + '</div>');
 }
 
@@ -591,7 +593,7 @@ var V = {};
 V.kisitli = {
   baslik: 'Yetkisiz bölüm',
   html: function () {
-    var l = [['kura', 'kura', 'Kura Çekimi', 'Gruplar ve eşleşmeler'], ['takvim', 'takvim', 'Lig Fikstürü', 'Tüm maç günleri ve tarihleri'], ['sonuclar', 'kupa', 'Puan Tablosu', 'Maç sonuçları ve sıralama']];
+    var l = [['kura', 'kura', 'Kura Çekimi', 'Gruplar ve eşleşmeler'], ['takvim', 'takvim', 'Lig Fikstürü', 'Tüm maç günleri ve tarihleri'], ['sonuclar', 'kupa', 'Puan Tablosu', 'Maç sonuçları ve sıralama'], ['danismanListe', 'kisi', 'Danışman Listesi', 'Okullara göre danışman öğretmenler']];
     return '<h1>' + (rol === 'yukleniyor' ? 'Yetki kontrol ediliyor…' : 'Bu bölüm yalnızca yöneticiye açık') + '</h1><p class="sub">Danışmanlar ve diğer kullanıcılar aşağıdaki bölümleri görüntüleyebilir. Kayıtları yalnızca yönetici değiştirebilir.</p><div class="stack"><div class="links">' +
       l.map(function (x) { return '<a class="lc" href="#/' + x[0] + '"><span class="ic">' + IC[x[1]] + '</span><span>' + x[2] + '<small>' + x[3] + '</small></span></a>'; }).join('') + '</div>' +
       (bulut.mod === 'firebase' ? '<div class="card row sb"><span style="color:#4A5672">Yöneticiyseniz giriş yapın:</span>' + hesapHtml() + '</div>' : '') + '</div>';
@@ -604,7 +606,7 @@ V.home = {
     var toplamOgr = gizliMi() ? ((D.ozet || {}).ogrenci || 0) : D.ogrenciler.length, ilk = ligOkullari('ilkokul').length, orta = ligOkullari('ortaokul').length;
     var kont = Object.keys(D.kontenjan).reduce(function (s, k) { return s + (D.okulKayit[k] ? (+D.kontenjan[k] || 0) : 0); }, 0);
     function hs(href, l, t, w, h, lbl, r) { return '<a class="hs" href="#/' + href + '" aria-label="' + lbl + '" style="left:' + l + '%;top:' + t + '%;width:' + w + '%;height:' + h + '%' + (r ? ';border-radius:' + r : '') + '"></a>'; }
-    var gizliSayi = !yetkili();
+    var gizliSayi = rol === 'yukleniyor';
     function num(v, l, t, w, h, bg) { if (gizliSayi) v = '–'; return '<span class="num" aria-hidden="true" style="left:' + l + '%;top:' + t + '%;width:' + w + '%;height:' + h + '%;background:' + bg + '">' + v + '</span>'; }
     return '<div class="home"><nav class="hero" aria-label="Ana menü"><img src="' + IMG + '" alt="İnegöl Akıl ve Zeka Oyunları Süper Ligi ana ekranı">' +
       (D.logo ? '<a class="logo-ust" href="#/ayarlar?b=logo" aria-label="İnegöl İlçe Millî Eğitim Müdürlüğü logosu – değiştirmek için Ayarlar"><img src="' + esc(D.logo) + '" alt="İnegöl İlçe Millî Eğitim Müdürlüğü logosu"></a>' : '<a class="logo-ust bos" href="#/ayarlar?b=logo"><span>+ Logo<br>ekle</span></a>') +
@@ -674,6 +676,16 @@ function ogrDanismanListesi(okul) {
 }
 function ogrDanismanDoldur(f, d) { f.danAd.value = d.ad; f.danTel.value = d.tel || ''; f.danEposta.value = d.eposta || ''; }
 
+V.danismanListe = {
+  baslik: 'Danışman Listesi',
+  html: function () {
+    var l = (yetkili() ? danismanAcikHesapla() : (D.danismanAcik || [])).slice().sort(function (a, b) { return (a.okul + a.ad).localeCompare(b.okul + b.ad, 'tr'); });
+    return '<h1>Danışman Listesi</h1><p class="sub">Lige katılan okulların danışman öğretmenleri. İletişim bilgileri gizlidir.</p><div class="stack"><p class="h2">KAYITLI DANIŞMANLAR (' + l.length + ')</p>' +
+      (l.length ? '<div class="tw"><table><thead><tr><th>Adı Soyadı</th><th>Branş</th><th>Okul</th><th>Kademe</th></tr></thead><tbody>' +
+        l.map(function (r) { return '<tr><td><b>' + esc(r.ad) + '</b></td><td>' + esc(r.brans) + '</td><td>' + esc(r.okul) + '</td><td>' + (r.okul ? kAd(kademeOf(r.okul)) : '') + '</td></tr>'; }).join('') + '</tbody></table></div>'
+        : '<div class="empty">' + (rol === 'yukleniyor' ? 'Yükleniyor…' : 'Henüz danışman listesi yayımlanmadı.') + '</div>') + '</div>';
+  }
+};
 V.danisman = {
   baslik: 'Danışman Girişi',
   html: function () {
@@ -1149,7 +1161,8 @@ var app = document.getElementById('app'), sonRota = null;
 function rota() { var h = location.hash.replace(/^#\/?/, ''), p = h.split('?'), q = {}; (p[1] || '').split('&').forEach(function (x) { var kv = x.split('='); if (kv[0]) q[kv[0]] = decodeURIComponent(kv[1] || ''); }); return { ad: p[0] || 'home', q: q }; }
 function ciz() {
   var r = rota(), v = V[r.ad] || V.home, ayni = sonRota === location.hash, y = window.scrollY;
-  if (!yetkili() && !ACIK_ROTALAR[r.ad]) v = V.kisitli;
+  if (!yetkili() && r.ad === 'danisman') v = V.danismanListe;
+  else if (!yetkili() && !ACIK_ROTALAR[r.ad]) v = V.kisitli;
   if (!ayni && (r.q.k === 'ilkokul' || r.q.k === 'ortaokul')) ui.kademe = r.q.k;
   document.title = (v === V.home ? '' : v.baslik + ' – ') + 'İnegöl Akıl ve Zeka Oyunları Süper Ligi';
   if (v === V.home) { app.innerHTML = v.html(); document.body.style.background = '#0A1A4A'; }
