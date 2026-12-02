@@ -285,7 +285,9 @@ function ozetHesapla() {
   D.danismanlar.forEach(function (r) { if (r.okul) o.danPerKademe[kademeOf(r.okul)]++; });
   return o;
 }
-function yerelMod() { bulut.durum = 'yok'; bulut.mod = 'yerel'; rol = 'yerel'; bulutGoster(); ciz(); }
+/* Site linkinden (github.io) açılınca bulut bağlantısı kurulamasa bile düzenleme açılmaz; yerel düzenleme yalnızca bilgisayardaki dosyada/uygulamada mümkündür */
+function linktenMi() { return /github\.io$/i.test(location.hostname); }
+function yerelMod() { bulut.durum = 'yok'; bulut.mod = 'yerel'; rol = linktenMi() ? 'ziyaretci' : 'yerel'; bulutGoster(); ciz(); }
 /* Ortak bulut aboneliği: claude.ai deposu ve Firebase Firestore aynı arayüzü (doc/collection/onSnapshot/set) kullanır */
 function abone(db) {
   abonelikler.forEach(function (u) { try { u(); } catch (e) {} }); abonelikler = [];
