@@ -263,9 +263,18 @@ document.addEventListener('focusout', function () { setTimeout(function () { if 
 var FIREBASE_CONFIG = { apiKey: 'AIzaSyDBIZDNSj7H293bVj39RbuzQu8Na70isXY', authDomain: 'inegol-super-lig.firebaseapp.com', projectId: 'inegol-super-lig', storageBucket: 'inegol-super-lig.firebasestorage.app', messagingSenderId: '986907666745', appId: '1:986907666745:web:9ced3f81a55f71a1d920e8' };
 var FIREBASE_SURUM = '10.14.1';
 var GIZLI_BOLUMLER = ['ogrenciler', 'danismanlar', 'hakemler'];
-/* Yönetici dışındakilerin görebildiği veriler ve sayfalar: kura, fikstür (takvim) ve puan tablosu */
-var ACIK_BOLUMLER = ['kura', 'skor', 'ayar', 'logo', 'okulKayit', 'ekOkullar', 'ozet', 'kontenjan', 'danismanAcik'];
-var ACIK_ROTALAR = { home: 1, kura: 1, takvim: 1, sonuclar: 1, danismanListe: 1 };
+/* Yönetici dışındakiler yalnızca ana ekranı ve Lig Tablosu ve Puan Durumu sayfasını açabilir; diğer tüm düğmeler kilitlidir */
+var ACIK_BOLUMLER = ['kura', 'skor', 'ayar', 'logo', 'okulKayit', 'ekOkullar', 'ozet', 'kontenjan'];
+var ACIK_ROTALAR = { home: 1, sonuclar: 1 };
+function rotaAcik(href) { var h = (href || '').replace(/^#\/?/, '').split('?')[0]; return !!ACIK_ROTALAR[h || 'home']; }
+/* Yetkisiz kullanıcının kilitli bir bağlantıya tıklamasını engeller */
+document.addEventListener('click', function (e) {
+  if (yetkili()) return;
+  var a = e.target.closest && e.target.closest('a[href]'); if (!a) return;
+  var href = a.getAttribute('href') || '';
+  if (href.charAt(0) !== '#' || rotaAcik(href)) return;
+  e.preventDefault(); e.stopPropagation(); yetkiYok();
+}, true);
 /* Danışmanların herkese açık listesi: yalnızca ad, branş ve okul (telefon ve e-posta gizli kalır) */
 function danismanAcikHesapla() { return D.danismanlar.map(function (r) { return { ad: r.ad || '', brans: r.brans || '', okul: r.okul || '' }; }); }
 var benimEposta = '', abonelikler = [];
@@ -420,7 +429,7 @@ function kilitUygula(rotaAd) {
   main.querySelectorAll('[data-act=kuraCek],[data-act=kuraIptal]').forEach(function (el) { var kart = el.closest('.card'); if (kart && kart.closest('#main')) kart.remove(); });
   main.querySelectorAll('a[href^="tel:"],a[href^="mailto:"]').forEach(function (a) { a.removeAttribute('href'); a.textContent = 'gizli'; a.style.color = '#4A5672'; });
   if (gizliMi() && SERBEST_SUB[rotaAd]) main.querySelectorAll('.empty').forEach(function (el) { if (/Henüz/.test(el.textContent)) el.textContent = 'Kayıtlı liste kişisel bilgi içerdiği için yalnızca yöneticiye görünür.'; });
-  main.insertAdjacentHTML('afterbegin', '<div class="msg ro" role="note">' + (rol === 'yukleniyor' ? 'Yetki kontrol ediliyor…' : '<b>Görüntüleme modu.</b> Okul sayılarını, danışman listesini, kurayı, lig fikstürünü ve puan tablosunu görebilirsiniz; kayıtları yalnızca yönetici değiştirebilir.') +
+  main.insertAdjacentHTML('afterbegin', '<div class="msg ro" role="note">' + (rol === 'yukleniyor' ? 'Yetki kontrol ediliyor…' : '<b>Görüntüleme modu.</b> Yalnızca lig tablosu ve puan durumunu görebilirsiniz. Diğer bölümler ve tüm işlemler yalnızca yöneticiye açıktır.') +
     (bulut.mod === 'firebase' ? '<div class="row" style="margin-top:8px">' + (benimId ? '' : '<span style="font-size:14px">Yöneticiyseniz giriş yapın:</span> ') + hesapHtml() + '</div>' : '') + '</div>');
 }
 
@@ -595,9 +604,8 @@ var V = {};
 V.kisitli = {
   baslik: 'Yetkisiz bölüm',
   html: function () {
-    var l = [['kura', 'kura', 'Kura Çekimi', 'Gruplar ve eşleşmeler'], ['takvim', 'takvim', 'Lig Fikstürü', 'Tüm maç günleri ve tarihleri'], ['sonuclar', 'kupa', 'Puan Tablosu', 'Maç sonuçları ve sıralama'], ['danismanListe', 'kisi', 'Danışman Listesi', 'Okullara göre danışman öğretmenler']];
-    return '<h1>' + (rol === 'yukleniyor' ? 'Yetki kontrol ediliyor…' : 'Bu bölüm yalnızca yöneticiye açık') + '</h1><p class="sub">Danışmanlar ve diğer kullanıcılar aşağıdaki bölümleri görüntüleyebilir. Kayıtları yalnızca yönetici değiştirebilir.</p><div class="stack"><div class="links">' +
-      l.map(function (x) { return '<a class="lc" href="#/' + x[0] + '"><span class="ic">' + IC[x[1]] + '</span><span>' + x[2] + '<small>' + x[3] + '</small></span></a>'; }).join('') + '</div>' +
+    return '<h1>' + (rol === 'yukleniyor' ? 'Yetki kontrol ediliyor…' : 'Bu bölüm yalnızca yöneticiye açık') + '</h1><p class="sub">Yönetici dışındaki kullanıcılar yalnızca Lig Tablosu ve Puan Durumu sayfasını görüntüleyebilir.</p><div class="stack"><div class="links">' +
+      '<a class="lc" href="#/sonuclar?tab=tablo"><span class="ic">' + IC.kupa + '</span><span>Lig Tablosu ve Puan Durumu<small>Puan durumu ve maç sonuçları</small></span></a></div>' +
       (bulut.mod === 'firebase' ? '<div class="card row sb"><span style="color:#4A5672">Yöneticiyseniz giriş yapın:</span>' + hesapHtml() + '</div>' : '') + '</div>';
   }
 };
@@ -1162,8 +1170,7 @@ var app = document.getElementById('app'), sonRota = null;
 function rota() { var h = location.hash.replace(/^#\/?/, ''), p = h.split('?'), q = {}; (p[1] || '').split('&').forEach(function (x) { var kv = x.split('='); if (kv[0]) q[kv[0]] = decodeURIComponent(kv[1] || ''); }); return { ad: p[0] || 'home', q: q }; }
 function ciz() {
   var r = rota(), v = V[r.ad] || V.home, ayni = sonRota === location.hash, y = window.scrollY;
-  if (!yetkili() && r.ad === 'danisman') v = V.danismanListe;
-  else if (!yetkili() && !ACIK_ROTALAR[r.ad]) v = V.kisitli;
+  if (!yetkili() && !ACIK_ROTALAR[r.ad]) v = V.kisitli;
   if (!ayni && (r.q.k === 'ilkokul' || r.q.k === 'ortaokul')) ui.kademe = r.q.k;
   document.title = (v === V.home ? '' : v.baslik + ' – ') + 'İnegöl Akıl ve Zeka Oyunları Süper Ligi';
   if (v === V.home) { app.innerHTML = v.html(); document.body.style.background = '#0A1A4A'; }
@@ -1173,6 +1180,7 @@ function ciz() {
   }
   if (v.sonra) v.sonra();
   kilitUygula(r.ad);
+  if (!yetkili()) app.querySelectorAll('a[href^="#"]').forEach(function (a) { if (rotaAcik(a.getAttribute('href'))) return; a.setAttribute('aria-disabled', 'true'); a.setAttribute('tabindex', '-1'); a.style.cursor = 'not-allowed'; if (a.classList.contains('lc')) a.style.opacity = '.55'; });
   bulutGoster();
   window.scrollTo(0, ayni ? y : 0);
   sonRota = location.hash;
