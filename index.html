@@ -511,20 +511,22 @@ function kuraCek(k) {
 }
 function skorKey(k, harf, m) { return k + '|' + harf + '|' + m.ev + '|' + m.dep; }
 function skorVar(s) { return s && s.e !== '' && s.d !== '' && s.e !== undefined && s.d !== undefined; }
+var MAKS_PUAN = 15;
+/* Puanlama: kaybeden yok. Her okul bir maçta kazandığı oyun sayısı kadar puan alır (en fazla 15).
+   Bay geçen okul o turda puan almaz. Puan durumu her turdaki puanların toplamıdır. */
 function puanTablosu(k, g) {
-  var P = puanlar(), t = {};
-  var bugun = bugunIso();
-  g.okullar.forEach(function (o) { t[o] = { okul: o, o: 0, g: 0, b: 0, m: 0, by: 0, a: 0, y: 0, p: 0 }; });
-  g.turlar.forEach(function (tur) {
-    if (tur.bay && t[tur.bay] && turOynandi(k, g, tur)) { t[tur.bay].by++; t[tur.bay].p += P.bay; }
+  var t = {};
+  g.okullar.forEach(function (o) { t[o] = { okul: o, o: 0, by: 0, p: 0, tp: g.turlar.map(function () { return '–'; }) }; });
+  g.turlar.forEach(function (tur, ti) {
+    if (tur.bay && t[tur.bay]) { t[tur.bay].by++; t[tur.bay].tp[ti] = 'Bay'; }
+    tur.maclar.forEach(function (m) {
+      var s = D.skor[skorKey(k, g.harf, m)]; if (!skorVar(s)) return;
+      var A = t[m.ev], B = t[m.dep]; if (!A || !B) return;
+      var e = Math.min(MAKS_PUAN, Math.max(0, +s.e || 0)), d = Math.min(MAKS_PUAN, Math.max(0, +s.d || 0));
+      A.o++; B.o++; A.p += e; B.p += d; A.tp[ti] = e; B.tp[ti] = d;
+    });
   });
-  g.turlar.forEach(function (tur) { tur.maclar.forEach(function (m) {
-    var s = D.skor[skorKey(k, g.harf, m)]; if (!skorVar(s)) return;
-    var e = +s.e, d = +s.d, A = t[m.ev], B = t[m.dep]; if (!A || !B) return;
-    A.o++; B.o++; A.a += e; A.y += d; B.a += d; B.y += e;
-    if (e > d) { A.g++; B.m++; A.p += P.g; B.p += P.m; } else if (e < d) { B.g++; A.m++; B.p += P.g; A.p += P.m; } else { A.b++; B.b++; A.p += P.b; B.p += P.b; }
-  }); });
-  return Object.keys(t).map(function (x) { var r = t[x]; r.av = r.a - r.y; return r; }).sort(function (x, y) { return y.p - x.p || y.av - x.av || y.a - x.a || x.okul.localeCompare(y.okul, 'tr'); });
+  return Object.keys(t).map(function (x) { return t[x]; }).sort(function (x, y) { return y.p - x.p || x.okul.localeCompare(y.okul, 'tr'); });
 }
 /* Bir turdaki tüm maçların sonucu girildiyse tur oynanmış sayılır (bay puanı bu durumda eklenir) */
 function turOynandi(k, g, tur) {
@@ -567,13 +569,13 @@ function takvimTasi(eski, yeni, kaydir) {
 }
 function takvimDuyuru(baslik, metin) { D.duyurular.unshift({ baslik: baslik, metin: metin, tarih: new Date().toISOString() }); }
 function puanAciklama() {
-  var P = puanlar();
-  return '<p style="margin:0;font-size:13px;color:#4A5672;line-height:1.5"><b>P</b> = G × ' + fmtP(P.g) + ' + B × ' + fmtP(P.b) + ' + M × ' + fmtP(P.m) + ' + BY × ' + fmtP(P.bay) + ' · O: oynanan, G: galibiyet, B: beraberlik, M: mağlubiyet, BY: bay geçilen ve maçları oynanmış tur, A/Y: atılan/yenilen, AV: averaj. Sıralama: puan, averaj, atılan.</p>';
+  return '<p style="margin:0;font-size:13px;color:#4A5672;line-height:1.5"><b>P</b> = turlarda kazanılan puanların toplamı · Her okul bir maçta kazandığı oyun sayısı kadar puan alır (en fazla ' + MAKS_PUAN + '). Kaybeden yoktur. Bay geçen okul o turda puan almaz. O: oynanan maç, BY: bay geçilen tur. Sıralama: toplam puan.</p>';
 }
 function tabloHtml(k, g, kucuk) {
   var rows = puanTablosu(k, g);
-  return '<div class="tw"><table><thead><tr><th class="c">#</th><th>Okul</th><th class="c"><abbr title="Oynanan">O</abbr></th><th class="c"><abbr title="Galibiyet">G</abbr></th><th class="c"><abbr title="Beraberlik">B</abbr></th><th class="c"><abbr title="Mağlubiyet">M</abbr></th><th class="c"><abbr title="Bay geçilen tur">BY</abbr></th>' + (kucuk ? '' : '<th class="c"><abbr title="Atılan">A</abbr></th><th class="c"><abbr title="Yenilen">Y</abbr></th>') + '<th class="c"><abbr title="Averaj">AV</abbr></th><th class="c">P</th></tr></thead><tbody>' +
-    rows.map(function (r, i) { return '<tr' + (i === 0 && r.o > 0 ? ' class="lead"' : '') + '><td class="c"><b>' + (i + 1) + '</b></td><td><b>' + esc(r.okul) + '</b></td><td class="c">' + r.o + '</td><td class="c">' + r.g + '</td><td class="c">' + r.b + '</td><td class="c">' + r.m + '</td><td class="c">' + r.by + '</td>' + (kucuk ? '' : '<td class="c">' + r.a + '</td><td class="c">' + r.y + '</td>') + '<td class="c">' + r.av + '</td><td class="c"><b>' + fmtP(r.p) + '</b></td></tr>'; }).join('') + '</tbody></table></div>';
+  var turBas = kucuk ? '' : g.turlar.map(function (t) { return '<th class="c"><abbr title="' + t.no + '. tur – ' + esc(t.tarih) + '">' + t.no + '.T</abbr></th>'; }).join('');
+  return '<div class="tw"><table><thead><tr><th class="c">#</th><th>Okul</th><th class="c"><abbr title="Oynanan maç">O</abbr></th>' + (kucuk ? '' : '<th class="c"><abbr title="Bay geçilen tur">BY</abbr></th>') + turBas + '<th class="c">P</th></tr></thead><tbody>' +
+    rows.map(function (r, i) { return '<tr' + (i === 0 && r.o > 0 ? ' class="lead"' : '') + '><td class="c"><b>' + (i + 1) + '</b></td><td><b>' + esc(r.okul) + '</b></td><td class="c">' + r.o + '</td>' + (kucuk ? '' : '<td class="c">' + r.by + '</td>' + r.tp.map(function (v) { return '<td class="c"' + (v === 'Bay' ? ' style="color:#4A5672;font-size:12px"' : '') + '>' + v + '</td>'; }).join('')) + '<td class="c"><b>' + r.p + '</b></td></tr>'; }).join('') + '</tbody></table></div>';
 }
 
 /* ---------- Arayüz durumu ---------- */
@@ -810,12 +812,12 @@ V.sonuclar = {
       var maclar = g.turlar.map(function (t) {
         return '<div class="tur"><div class="tur-h"><span>' + t.no + '. TUR</span><span>' + esc(t.tarih) + '</span></div>' + t.maclar.map(function (m) {
           var key = skorKey(k, g.harf, m), s = D.skor[key] || {}; top++; if (skorVar(s)) oyn++;
-          return '<div class="mac" style="grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)"><span>' + esc(m.ev) + '</span><span class="skor"><input type="number" min="0" inputmode="numeric" data-chg="skor" data-key="' + esc(key) + '" data-yan="e" value="' + esc(s.e === undefined ? '' : s.e) + '" aria-label="' + esc(m.ev) + ' skoru"><b aria-hidden="true">–</b><input type="number" min="0" inputmode="numeric" data-chg="skor" data-key="' + esc(key) + '" data-yan="d" value="' + esc(s.d === undefined ? '' : s.d) + '" aria-label="' + esc(m.dep) + ' skoru"></span><span class="r">' + esc(m.dep) + '</span></div>' + (m.iso ? '<div class="bay">Bu maçın tarihi: <b>' + esc(m.tarih) + '</b></div>' : '');
-        }).join('') + (t.bay ? '<div class="bay">Bay: <b>' + esc(t.bay) + '</b> – ' + (turOynandi(k, g, t) ? '<b style="color:#0B5B36">+' + fmtP(P.bay) + ' puan eklendi</b>' : 'turun maçları oynanınca +' + fmtP(P.bay) + ' puan') + '</div>' : '') + '</div>';
+          return '<div class="mac" style="grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)"><span>' + esc(m.ev) + '</span><span class="skor"><input type="number" min="0" max="15" inputmode="numeric" data-chg="skor" data-key="' + esc(key) + '" data-yan="e" value="' + esc(s.e === undefined ? '' : s.e) + '" aria-label="' + esc(m.ev) + ' skoru"><b aria-hidden="true">–</b><input type="number" min="0" max="15" inputmode="numeric" data-chg="skor" data-key="' + esc(key) + '" data-yan="d" value="' + esc(s.d === undefined ? '' : s.d) + '" aria-label="' + esc(m.dep) + ' skoru"></span><span class="r">' + esc(m.dep) + '</span></div>' + (m.iso ? '<div class="bay">Bu maçın tarihi: <b>' + esc(m.tarih) + '</b></div>' : '');
+        }).join('') + (t.bay ? '<div class="bay">Bay: <b>' + esc(t.bay) + '</b> – bu turda puan almaz</div>' : '') + '</div>';
       }).join('');
       return '<section class="grp"><div class="grp-h"><div class="row"><span class="harf">' + g.harf + '</span><b style="font-size:19px">' + g.harf + ' Grubu</b></div><small>' + oyn + ' / ' + top + ' maç oynandı</small></div><div class="grp-b"><p class="h2" style="margin:0">PUAN DURUMU</p>' + tabloHtml(k, g) + puanAciklama() + '<p class="h2" style="margin:0">MAÇ SONUÇLARI</p>' + maclar + '</div></section>';
     }).join('');
-    return '<h1>Sonuçlar ve Puan Durumu</h1><p class="sub">Skorları girin, lig tablosu anında güncellenir. Galibiyet ' + fmtP(P.g) + ', beraberlik ' + fmtP(P.b) + ', mağlubiyet ' + fmtP(P.m) + ' puan; bay geçen okula ' + fmtP(P.bay) + ' puan.</p><div class="stack">' + sekmeler('kademe') + '<div class="groups" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))">' + ic + '</div></div>';
+    return '<h1>Sonuçlar ve Puan Durumu</h1><p class="sub">Her okul için o maçta kazandığı oyun sayısını girin (0–' + MAKS_PUAN + '). Girilen sayı okulun o turdaki puanıdır; kaybeden yoktur. Puan durumu her turdaki puanları otomatik toplar. Bay geçen okul o turda puan almaz.</p><div class="stack">' + sekmeler('kademe') + '<div class="groups" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))">' + ic + '</div></div>';
   }
 };
 
@@ -832,12 +834,12 @@ V.disa = {
 };
 function raporListesi() {
   var okullar = Object.keys(D.okulKayit).sort(function (a, b) { return a.localeCompare(b, 'tr'); });
-  var fik = [['Kademe', 'Grup', 'Tur', 'Tarih', 'Ev Sahibi', 'Skor', 'Rakip']], tab = [['Kademe', 'Grup', 'Sıra', 'Okul', 'O', 'G', 'B', 'M', 'BY', 'A', 'Y', 'AV', 'P']];
+  var fik = [['Kademe', 'Grup', 'Tur', 'Tarih', 'Ev Sahibi', 'Skor', 'Rakip']], tab = [['Kademe', 'Grup', 'Sıra', 'Okul', 'O', 'BY', 'Tur Puanları', 'P']];
   ['ilkokul', 'ortaokul'].forEach(function (k) {
     var r = D.kura.sonuc[k]; if (!r) return;
     r.gruplar.forEach(function (g) {
       g.turlar.forEach(function (t) { t.maclar.forEach(function (m) { var s = D.skor[skorKey(k, g.harf, m)]; fik.push([kAd(k), g.harf, t.no, m.tarih || t.tarih, m.ev, skorVar(s) ? s.e + ' - ' + s.d : '', m.dep]); }); });
-      puanTablosu(k, g).forEach(function (x, i) { tab.push([kAd(k), g.harf, i + 1, x.okul, x.o, x.g, x.b, x.m, x.by, x.a, x.y, x.av, fmtP(x.p)]); });
+      puanTablosu(k, g).forEach(function (x, i) { tab.push([kAd(k), g.harf, i + 1, x.okul, x.o, x.by, x.tp.map(function (v, ti) { return (ti + 1) + '.T: ' + v; }).join(' · '), x.p]); });
     });
   });
   return [
@@ -1070,7 +1072,7 @@ V.kurallar = {
       '<div class="card"><h2>Kategoriler</h2><ul><li><b>İlkokul:</b> 1–4. sınıf öğrencileri</li><li><b>Ortaokul:</b> 5–8. sınıf öğrencileri</li><li>Her kategori için kura, fikstür ve puan durumu ayrı tutulur.</li></ul></div>' +
       '<div class="card"><h2>Gruplar ve Kura</h2><ul><li>Okullar kura ile A, B, C, D… gruplarına ayrılır.</li><li>Bir grupta en fazla <b>' + ayarSayi('maxGrup', 5, 2) + '</b> okul bulunur.</li><li>Her grupta okullar birbiriyle birer kez karşılaşır. Grupta tek sayıda okul varsa her turda bir okul bay geçer.</li></ul></div>' +
       '<div class="card"><h2>Maç Takvimi</h2><p>Turlar <b>' + ayarSayi('turAraligi', 15, 1) + ' günde bir</b> oynanır. Tarihler kura çekiminde girilen ilk tur tarihinden itibaren hesaplanır.</p></div>' +
-      '<div class="card"><h2>Puanlama</h2><ul><li>Galibiyet: <b>' + fmtP(P.g) + '</b> puan</li><li>Beraberlik: <b>' + fmtP(P.b) + '</b> puan</li><li>Mağlubiyet: <b>' + fmtP(P.m) + '</b> puan</li><li>Bay geçen okul: <b>' + fmtP(P.bay) + '</b> puan (o turun maçları oynanıp sonuçları girildiğinde eklenir)</li><li>Puan eşitliğinde sırasıyla averaj, atılan sayı dikkate alınır.</li></ul></div>' +
+      '<div class="card"><h2>Puanlama</h2><ul><li>Maçlarda kaybeden yoktur. Her okul, o maçta kazandığı oyun sayısı kadar puan alır.</li><li>Bir okul bir maçta en fazla <b>' + MAKS_PUAN + '</b> puan alabilir.</li><li>Bay geçen okul o turda puan almaz.</li><li>Puan durumu, okulun her turda aldığı puanların toplamıdır.</li></ul></div>' +
       '<div class="card"><h2>Kayıt</h2><p>Öğrenciler okul kontenjanı dahilinde kaydedilir. Her takımın bir danışman öğretmeni olur.</p></div>' +
       '<h2 class="h2" id="oyun-kurallari" style="font-size:13px;margin:10px 0 0">OYUN KURALLARI (TAZOF)</h2>' + ortakKurallarHtml() +
       OYUN_KURALLARI.map(function (o) { return '<details class="card okd"><summary><span><b>' + o.ad + '</b><small>Revizyon: ' + o.rev + '</small></span></summary>' + oyunKuralGovde(o) + '</details>'; }).join('') +
@@ -1131,8 +1133,7 @@ V.ayarlar = {
     function pf(ad, lbl) { return '<label class="field">' + lbl + '<input type="text" inputmode="decimal" data-chg="ayar" data-ondalik="1" data-ad="' + ad + '" value="' + esc(a[ad] === '' || a[ad] === undefined ? '' : fmtP(a[ad])) + '" placeholder="Örn. 0,5"></label>'; }
     return '<h1>Ayarlar</h1><p class="sub">Değişiklikler otomatik kaydedilir. Kura ayarları yeni kura çekiminde uygulanır.</p><div class="stack">' + mesajHtml('ayarlar') +
       '<div class="card grid">' + f('sezon', 'Sezon', 'text') + f('turAraligi', 'Tur aralığı (gün)', 'number', ' min="1" inputmode="numeric"') + f('maxGrup', 'Grup başına en fazla okul', 'number', ' min="2" inputmode="numeric"') + '</div>' +
-      '<p class="h2">PUANLAMA</p><div class="card grid">' + pf('galibiyet', 'Galibiyet puanı') + pf('beraberlik', 'Beraberlik puanı') + pf('maglubiyet', 'Mağlubiyet puanı') + pf('bay', 'Bay geçen okula puan') +
-      '<p class="full" style="margin:0;color:#4A5672;font-size:14px;line-height:1.5">Bay puanı, bay geçilen turun maçları oynanıp sonuçları girildiğinde puan durumuna eklenir. Puan değişiklikleri tüm tablolara anında yansır.</p></div>' +
+      '<p class="h2">PUANLAMA</p><div class="card"><p style="margin:0;color:#4A5672;font-size:14px;line-height:1.55">Kaybeden yoktur: her okul bir maçta kazandığı oyun sayısı kadar puan alır, bir maçta en fazla <b>' + MAKS_PUAN + '</b> puan. Bay geçen okul o turda puan almaz. Puan durumu her turdaki puanların toplamıdır ve skor girildikçe otomatik güncellenir.</p></div>' +
       '<p class="h2" id="logo-ayar">ANA EKRAN LOGOSU</p><div class="card row" style="align-items:center;gap:16px"><span style="width:88px;height:88px;border-radius:16px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;background:#fff;flex:none;overflow:hidden">' + (D.logo ? '<img src="' + esc(D.logo) + '" alt="Yüklü logo" style="width:100%;height:100%;object-fit:contain">' : '<small style="color:#4A5672;text-align:center">Logo yok</small>') + '</span><div class="stack" style="gap:8px;flex:1 1 200px"><span style="color:#4A5672;font-size:14px;line-height:1.45">İnegöl İlçe Millî Eğitim Müdürlüğü logosunu yükleyin; ana ekranın sol üst köşesinde görünür ve buluta kaydedilir. PNG (şeffaf zeminli) önerilir.</span><div class="row"><label class="btn p">Logo yükle<input type="file" accept="image/*" data-chg="logoYukle" class="sr"></label>' + (D.logo ? '<button type="button" class="btn del" data-act="logoSil">Logoyu kaldır</button>' : '') + '</div></div></div>' +
       '<p class="h2">YEDEKLEME</p><div class="card stack"><p style="margin:0;line-height:1.55;color:#4A5672">' + (bulut.db ? 'Veriler her girişten sonra buluta kaydedilir. Ek güvence için düzenli olarak yedek dosyası indirebilirsiniz.' : 'Bulut bağlantısı yok; veriler yalnızca bu cihazda tutulur. Başka cihaza taşımak için yedek alıp diğer cihazda yükleyin.') + '</p><div class="row"><button type="button" class="btn p" data-act="yedekAl">' + IC.indir + 'Yedeği indir</button><label class="btn">Yedekten yükle<input type="file" accept="application/json,.json" data-chg="yedekYukle" class="sr"></label><button type="button" class="btn del" data-act="sifirla">Tüm verileri sil</button></div></div></div>';
   }
@@ -1321,7 +1322,8 @@ var CHG = {
   kuraSec: function (el) { var k = ui.kademe, o = el.getAttribute('data-okul'); if (el.checked) D.kura.sec[k][o] = true; else delete D.kura.sec[k][o]; kaydet(); kuraOzet(); },
   skor: function (el) {
     var key = el.getAttribute('data-key'), yan = el.getAttribute('data-yan'), s = Object.assign({ e: '', d: '' }, D.skor[key]);
-    s[yan] = el.value === '' ? '' : String(Math.max(0, Math.floor(+el.value)));
+    s[yan] = el.value === '' ? '' : String(Math.min(MAKS_PUAN, Math.max(0, Math.floor(+el.value) || 0)));
+    if (el.value !== '' && +el.value > MAKS_PUAN) toast('Bir maçta en fazla ' + MAKS_PUAN + ' puan alınabilir', true);
     D.skor[key] = s; kaydet(); ciz();
   },
   ayar: function (el) {
