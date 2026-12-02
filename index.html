@@ -287,7 +287,7 @@ function ozetHesapla() {
 }
 /* Site linkinden (github.io) açılınca bulut bağlantısı kurulamasa bile düzenleme açılmaz; yerel düzenleme yalnızca bilgisayardaki dosyada/uygulamada mümkündür */
 function linktenMi() { return /github\.io$/i.test(location.hostname); }
-function yerelMod() { bulut.durum = 'yok'; bulut.mod = 'yerel'; rol = linktenMi() ? 'ziyaretci' : 'yerel'; bulutGoster(); ciz(); }
+function yerelMod() { bulut.durum = 'yok'; bulut.mod = 'yerel'; rol = linktenMi() ? 'ziyaretci' : 'yerel'; evDengeGoc(); bulutGoster(); ciz(); }
 /* Ortak bulut aboneliği: claude.ai deposu ve Firebase Firestore aynı arayüzü (doc/collection/onSnapshot/set) kullanır */
 function abone(db) {
   abonelikler.forEach(function (u) { try { u(); } catch (e) {} }); abonelikler = [];
@@ -315,6 +315,7 @@ function abone(db) {
       } else {
         bulut.son[k] = JSON.stringify(D[k]);
       }
+      if (k === 'kura' || k === 'skor') evDengeGoc();
     }, function () { bulut.durum = 'hata'; bulutGoster(); }));
   });
   if (rol === 'yonetici') {
@@ -503,7 +504,68 @@ function fikstur(okullar, baslangic, aralik) {
     turlar.push({ no: r + 1, iso: tarihIso(baslangic, r * aralik), tarih: tarihMetin(baslangic, r * aralik), maclar: maclar, bay: bay });
     t = [t[0], t[m - 1]].concat(t.slice(1, m - 1));
   }
+  evDengele(turlar).forEach(function (mc) { var x = mc.ev; mc.ev = mc.dep; mc.dep = x; });
   return turlar;
+}
+/* Ev sahibi / misafir dengesi: soldaki okul ev sahibi, sağdaki misafirdir.
+   Her okulun ev sahibi ve misafir maç sayısı eşit olur (tek maç sayısında fark en fazla 1).
+   Ayrıca bir okulun art arda 3 kez ev sahibi ya da misafir olması önlenir.
+   sabit(m) true dönen maçların (ör. sonucu girilmiş) yönü değiştirilmez.
+   Ters çevrilmesi gereken maçların listesini döndürür (maçları kendisi değiştirmez). */
+function evDengele(turlar, sabit) {
+  var L = [];
+  turlar.forEach(function (t) { t.maclar.forEach(function (mc) { L.push(mc); }); });
+  var n = L.length; if (!n) return [];
+  var top = {}, kalan = {}, ev = {}, sira = {};
+  L.forEach(function (mc) { [mc.ev, mc.dep].forEach(function (o) { top[o] = (top[o] || 0) + 1; kalan[o] = top[o]; ev[o] = 0; sira[o] = []; }); });
+  var yon = new Array(n), enIyi = null, enIyiP = null, dugum = 0, LIMIT = 300000;
+  function puan() {
+    var uc = 0, ardisik = 0, cevir = 0;
+    Object.keys(sira).forEach(function (o) {
+      var q = sira[o];
+      for (var i = 1; i < q.length; i++) { if (q[i] === q[i - 1]) { ardisik++; if (i > 1 && q[i] === q[i - 2]) uc++; } }
+    });
+    for (var i = 0; i < n; i++) if (yon[i]) cevir++;
+    return [uc, ardisik, cevir];
+  }
+  function dahaIyi(a, b) { for (var i = 0; i < a.length; i++) { if (a[i] !== b[i]) return a[i] < b[i]; } return false; }
+  function uygun(o) {
+    var oynanan = top[o] - kalan[o], dep = oynanan - ev[o], fark = Math.abs(ev[o] - dep);
+    return fark <= kalan[o] + (top[o] % 2);
+  }
+  function ara(i) {
+    if (++dugum > LIMIT && enIyi) return;
+    if (i === n) { var p = puan(); if (!enIyi || dahaIyi(p, enIyiP)) { enIyi = yon.slice(); enIyiP = p; } return; }
+    var mc = L[i], secenek = sabit && sabit(mc) ? [false] : [false, true];
+    for (var s = 0; s < secenek.length; s++) {
+      var c = secenek[s], e = c ? mc.dep : mc.ev, d = c ? mc.ev : mc.dep;
+      yon[i] = c; ev[e]++; kalan[e]--; kalan[d]--; sira[e].push('E'); sira[d].push('D');
+      if (uygun(e) && uygun(d)) ara(i + 1);
+      ev[e]--; kalan[e]++; kalan[d]++; sira[e].pop(); sira[d].pop();
+      if (dugum > LIMIT && enIyi) return;
+    }
+  }
+  ara(0);
+  if (!enIyi) return [];
+  return L.filter(function (mc, i) { return enIyi[i]; });
+}
+/* Önceden çekilmiş kuralarda ev sahibi / misafir dağılımını bir kez dengeler (yalnızca yönetici cihazında).
+   Eşleşmeler, turlar ve tarihler aynı kalır; yalnızca gerekli maçlarda sol/sağ yer değiştirir. */
+function evDengeGoc() {
+  if (!yetkili()) return;
+  if (bulut.mod === 'firebase' || bulut.mod === 'claude') { if (!bulut.hazir.kura || !bulut.hazir.skor) return; }
+  var degisti = false;
+  ['ilkokul', 'ortaokul'].forEach(function (k) {
+    var r = D.kura && D.kura.sonuc && D.kura.sonuc[k]; if (!r || r.evDengesi) return;
+    r.gruplar.forEach(function (g) {
+      evDengele(g.turlar, function (mc) { return skorVar(D.skor[skorKey(k, g.harf, mc)]); }).forEach(function (mc) {
+        var eski = skorKey(k, g.harf, mc), s = D.skor[eski], x = mc.ev; mc.ev = mc.dep; mc.dep = x;
+        if (s) { delete D.skor[eski]; D.skor[skorKey(k, g.harf, mc)] = Object.assign({}, s, { e: s.d, d: s.e }); }
+      });
+    });
+    r.evDengesi = 1; degisti = true;
+  });
+  if (degisti) { kaydet(); yenile(); }
 }
 function kuraCek(k) {
   var secilen = okulListesi(k).filter(function (n) { return D.kura.sec[k][n]; });
@@ -515,7 +577,7 @@ function kuraCek(k) {
   for (var a = 0; a < g; a++) gruplar.push([]);
   secilen.forEach(function (n, idx) { gruplar[idx % g].push(n); });
   D.kura.sonuc[k] = {
-    baslangic: D.kura.baslangic, aralik: aralik, cekim: new Date().toISOString(),
+    baslangic: D.kura.baslangic, aralik: aralik, cekim: new Date().toISOString(), evDengesi: 1,
     gruplar: gruplar.map(function (ok, idx) { return { harf: harfler[idx] || String(idx + 1), okullar: ok, turlar: fikstur(ok, D.kura.baslangic, aralik) }; })
   };
   return '';
