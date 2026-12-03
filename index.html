@@ -287,7 +287,7 @@ function ozetHesapla() {
 }
 /* Site linkinden (github.io) açılınca bulut bağlantısı kurulamasa bile düzenleme açılmaz; yerel düzenleme yalnızca bilgisayardaki dosyada/uygulamada mümkündür */
 function linktenMi() { return /github\.io$/i.test(location.hostname); }
-function yerelMod() { bulut.durum = 'yok'; bulut.mod = 'yerel'; rol = linktenMi() ? 'ziyaretci' : 'yerel'; evDengeGoc(); bulutGoster(); ciz(); }
+function yerelMod() { bulut.durum = 'yok'; bulut.mod = 'yerel'; rol = linktenMi() ? 'ziyaretci' : 'yerel'; evDengeGoc(); okulAdGoc(); bulutGoster(); ciz(); }
 /* Ortak bulut aboneliği: claude.ai deposu ve Firebase Firestore aynı arayüzü (doc/collection/onSnapshot/set) kullanır */
 function abone(db) {
   abonelikler.forEach(function (u) { try { u(); } catch (e) {} }); abonelikler = [];
@@ -316,6 +316,7 @@ function abone(db) {
         bulut.son[k] = JSON.stringify(D[k]);
       }
       if (k === 'kura' || k === 'skor') evDengeGoc();
+      okulAdGoc();
     }, function () { bulut.durum = 'hata'; bulutGoster(); }));
   });
   if (rol === 'yonetici') {
@@ -551,6 +552,20 @@ function evDengele(turlar, sabit) {
 }
 /* Önceden çekilmiş kuralarda ev sahibi / misafir dağılımını bir kez dengeler (yalnızca yönetici cihazında).
    Eşleşmeler, turlar ve tarihler aynı kalır; yalnızca gerekli maçlarda sol/sağ yer değiştirir. */
+/* Yanlış yazılmış okul adlarını tüm kayıtlarda (okul listesi, kura, fikstür, skorlar, öğrenciler, danışmanlar…) düzeltir */
+var AD_DUZELT = { 'ÖZEL MEKTEBİM KOLJEİ İLKOKULU': 'Özel Mektebim Koleji İlkokulu' };
+function okulAdGoc() {
+  if (!yetkili()) return;
+  if ((bulut.mod === 'firebase' || bulut.mod === 'claude') && !BOLUMLER.every(function (k) { return bulut.hazir[k]; })) return;
+  var degisti = false;
+  BOLUMLER.forEach(function (k) {
+    var j = JSON.stringify(D[k]); if (j === undefined) return;
+    var y = j;
+    Object.keys(AD_DUZELT).forEach(function (eski) { y = y.split(JSON.stringify(eski).slice(1, -1)).join(JSON.stringify(AD_DUZELT[eski]).slice(1, -1)); });
+    if (y !== j) { D[k] = JSON.parse(y); degisti = true; }
+  });
+  if (degisti) { kaydet(); yenile(); }
+}
 function evDengeGoc() {
   if (!yetkili()) return;
   if (bulut.mod === 'firebase' || bulut.mod === 'claude') { if (!bulut.hazir.kura || !bulut.hazir.skor) return; }
