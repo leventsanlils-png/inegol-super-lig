@@ -287,7 +287,7 @@ function ozetHesapla() {
 }
 /* Site linkinden (github.io) açılınca bulut bağlantısı kurulamasa bile düzenleme açılmaz; yerel düzenleme yalnızca bilgisayardaki dosyada/uygulamada mümkündür */
 function linktenMi() { return /github\.io$/i.test(location.hostname); }
-function yerelMod() { bulut.durum = 'yok'; bulut.mod = 'yerel'; rol = linktenMi() ? 'ziyaretci' : 'yerel'; evDengeGoc(); okulAdGoc(); bulutGoster(); ciz(); }
+function yerelMod() { bulut.durum = 'yok'; bulut.mod = 'yerel'; rol = linktenMi() ? 'ziyaretci' : 'yerel'; evDengeGoc(); okulAdGoc(); kuraOkulGoc(); bulutGoster(); ciz(); }
 /* Ortak bulut aboneliği: claude.ai deposu ve Firebase Firestore aynı arayüzü (doc/collection/onSnapshot/set) kullanır */
 function abone(db) {
   abonelikler.forEach(function (u) { try { u(); } catch (e) {} }); abonelikler = [];
@@ -317,6 +317,7 @@ function abone(db) {
       }
       if (k === 'kura' || k === 'skor') evDengeGoc();
       okulAdGoc();
+      kuraOkulGoc();
     }, function () { bulut.durum = 'hata'; bulutGoster(); }));
   });
   if (rol === 'yonetici') {
@@ -554,6 +555,20 @@ function evDengele(turlar, sabit) {
    Eşleşmeler, turlar ve tarihler aynı kalır; yalnızca gerekli maçlarda sol/sağ yer değiştirir. */
 /* Yanlış yazılmış okul adlarını tüm kayıtlarda (okul listesi, kura, fikstür, skorlar, öğrenciler, danışmanlar…) düzeltir */
 var AD_DUZELT = { 'ÖZEL MEKTEBİM KOLJEİ İLKOKULU': 'Özel Mektebim Koleji İlkokulu' };
+/* Yalnızca kura ve fikstürde (ve o maçların skorlarında) okul değişikliği: başka bölüme dokunmaz */
+var KURA_OKUL_DEGIS = { 'ÖZEL ELİT KOLEJİ İLKOKULU': 'Alanyurt İlkokulu', 'Özel Elit Koleji İlkokulu': 'Alanyurt İlkokulu' };
+function kuraOkulGoc() {
+  if (!yetkili()) return;
+  if ((bulut.mod === 'firebase' || bulut.mod === 'claude') && !(bulut.hazir.kura && bulut.hazir.skor)) return;
+  var degisti = false;
+  ['kura', 'skor'].forEach(function (k) {
+    var j = JSON.stringify(D[k]); if (j === undefined) return;
+    var y = j;
+    Object.keys(KURA_OKUL_DEGIS).forEach(function (eski) { y = y.split(JSON.stringify(eski).slice(1, -1)).join(JSON.stringify(KURA_OKUL_DEGIS[eski]).slice(1, -1)); });
+    if (y !== j) { D[k] = JSON.parse(y); degisti = true; }
+  });
+  if (degisti) { kaydet(); yenile(); }
+}
 function okulAdGoc() {
   if (!yetkili()) return;
   if ((bulut.mod === 'firebase' || bulut.mod === 'claude') && !BOLUMLER.every(function (k) { return bulut.hazir[k]; })) return;
