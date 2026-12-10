@@ -555,19 +555,28 @@ function evDengele(turlar, sabit) {
    Eşleşmeler, turlar ve tarihler aynı kalır; yalnızca gerekli maçlarda sol/sağ yer değiştirir. */
 /* Yanlış yazılmış okul adlarını tüm kayıtlarda (okul listesi, kura, fikstür, skorlar, öğrenciler, danışmanlar…) düzeltir */
 var AD_DUZELT = { 'ÖZEL MEKTEBİM KOLJEİ İLKOKULU': 'Özel Mektebim Koleji İlkokulu' };
-/* Yalnızca kura ve fikstürde (ve o maçların skorlarında) okul değişikliği: başka bölüme dokunmaz */
-var KURA_OKUL_DEGIS = { 'ÖZEL ELİT KOLEJİ İLKOKULU': 'Alanyurt İlkokulu', 'Özel Elit Koleji İlkokulu': 'Alanyurt İlkokulu' };
+/* Yalnızca kura ve fikstürde (ve o maçların skorlarında) okul değişikliği: başka bölüme dokunmaz.
+   Ad, büyük/küçük harf, İ/I farkı ve fazla boşluk ne olursa olsun bulunur. */
+function okulNorm(x) { return String(x).normalize('NFC').replace(/\u0307/g, '').toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/\s+/g, ' ').trim(); }
+function elitMi(x) { var n = okulNorm(x); return n.indexOf('elit') >= 0 && n.indexOf('kolej') >= 0 && n.indexOf('ilkokul') >= 0; }
+var KURA_YENI_OKUL = 'Alanyurt İlkokulu';
 function kuraOkulGoc() {
   if (!yetkili()) return;
   if ((bulut.mod === 'firebase' || bulut.mod === 'claude') && !(bulut.hazir.kura && bulut.hazir.skor)) return;
+  function parca(x) { return x.split('|').map(function (p) { return elitMi(p) ? KURA_YENI_OKUL : p; }).join('|'); }
+  function gez(v) {
+    if (typeof v === 'string') return parca(v);
+    if (Array.isArray(v)) return v.map(gez);
+    if (v && typeof v === 'object') { var o = {}; Object.keys(v).forEach(function (k) { o[parca(k)] = gez(v[k]); }); return o; }
+    return v;
+  }
   var degisti = false;
   ['kura', 'skor'].forEach(function (k) {
-    var j = JSON.stringify(D[k]); if (j === undefined) return;
-    var y = j;
-    Object.keys(KURA_OKUL_DEGIS).forEach(function (eski) { y = y.split(JSON.stringify(eski).slice(1, -1)).join(JSON.stringify(KURA_OKUL_DEGIS[eski]).slice(1, -1)); });
-    if (y !== j) { D[k] = JSON.parse(y); degisti = true; }
+    if (D[k] === undefined) return;
+    var y = gez(D[k]);
+    if (JSON.stringify(y) !== JSON.stringify(D[k])) { D[k] = y; degisti = true; }
   });
-  if (degisti) { kaydet(); yenile(); }
+  if (degisti) { kaydet(); toast('Kura güncellendi: Özel Elit Koleji İlkokulu yerine ' + KURA_YENI_OKUL); yenile(); }
 }
 function okulAdGoc() {
   if (!yetkili()) return;
