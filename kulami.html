@@ -64,6 +64,15 @@ input,select{font:inherit;min-height:44px;border:1px solid #B9C3D6;border-radius
     <div class="row" id="boylar"></div>
     <div class="row" style="margin-top:8px"><button id="temizDuzen">Tüm levhaları kaldır</button><button id="hazirDuzen">Hazır 8×8 dizilim</button></div>
   </div>
+  <button id="kameraBtn" class="p">📷 Tahtanın fotoğrafını çek</button>
+  <input id="kamera" type="file" accept="image/*" capture="environment" hidden>
+  <input id="galeri" type="file" accept="image/*" hidden>
+  <button id="galeriBtn">Galeriden fotoğraf seç</button>
+  <div id="foto" hidden>
+    <p class="not" id="fotoNot" aria-live="polite"></p>
+    <canvas id="tuval" style="width:100%;border-radius:12px;touch-action:manipulation"></canvas>
+    <div class="row" style="margin-top:8px"><button id="fotoUygula" class="p grow" disabled>Puanı hesapla</button><button id="fotoBastan" class="grow">Köşeleri yeniden seç</button><button id="fotoKapat" class="grow">Vazgeç</button></div>
+  </div>
   <div id="tahta"></div>
   <p class="not" id="durum" aria-live="polite"></p>
   <div class="row">
@@ -245,6 +254,7 @@ $('geri').onclick = function () { var g = D.gecmis.pop(); if (!g) return; D.t[g.
 function bosalt() { D.t = bosTahta(); D.gecmis = []; D.sira = 's'; }
 $('temizle').onclick = function () { if (confirm('Tüm bilyeler kaldırılsın mı?')) { bosalt(); ciz(); } };
 $('duzenBtn').onclick = function () {
+  $('fotoKapat').onclick();
   if (!D.duzen && D.t.some(function (s) { return s.some(Boolean); }) && !confirm('Levhaları düzenlemek bilyeleri temizler. Devam edilsin mi?')) return;
   if (!D.duzen) bosalt();
   D.duzen = !D.duzen; ciz();
@@ -273,6 +283,102 @@ $('csv').onclick = function () {
   var satir = [['Tarih','Kademe','Tur','Hakem','Siyah','Siyah okul','Levha','Sıra','Alan','Toplam','Kırmızı','Kırmızı okul','Levha','Sıra','Alan','Toplam']].concat(D.kayit.map(function (m) { return [m.tarih, m.kademe, m.tur, m.hakem, m.sAd, m.sOkul, m.s.levha, m.s.sira, m.s.alan, m.s.toplam, m.kAd, m.kOkul, m.k.levha, m.k.sira, m.k.alan, m.k.toplam]; }));
   var metin = '﻿' + satir.map(function (s) { return s.map(function (x) { var v = String(x); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }).join(';'); }).join('\r\n');
   var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([metin], { type: 'text/csv' })); a.download = 'kulami-sonuclari.csv'; document.body.appendChild(a); a.click(); a.remove();
+};
+/* ---------- Kamera ---------- */
+var F = { resim: null, kose: [], bulunan: null };
+function boyut() { D.duzen = false; var b = sinir(); return { b: b, satir: b[2] - b[0], sutun: b[3] - b[1] }; }
+/* Birim kareyi dokunulan dört noktaya götüren perspektif dönüşümü */
+function donusum(q) {
+  var p0 = q[0], p1 = q[1], p2 = q[2], p3 = q[3];
+  var dx1 = p1.x - p2.x, dx2 = p3.x - p2.x, dx3 = p0.x - p1.x + p2.x - p3.x, dy1 = p1.y - p2.y, dy2 = p3.y - p2.y, dy3 = p0.y - p1.y + p2.y - p3.y;
+  var det = dx1 * dy2 - dx2 * dy1, g = (dx3 * dy2 - dx2 * dy3) / det, h = (dx1 * dy3 - dx3 * dy1) / det;
+  return function (u, v) {
+    var w = g * u + h * v + 1;
+    return { x: ((p1.x - p0.x + g * p1.x) * u + (p3.x - p0.x + h * p3.x) * v + p0.x) / w, y: ((p1.y - p0.y + g * p1.y) * u + (p3.y - p0.y + h * p3.y) * v + p0.y) / w };
+  };
+}
+function tani() {
+  var z = boyut(), tuval = $('tuval'), x = tuval.getContext('2d');
+  x.drawImage(F.resim, 0, 0, tuval.width, tuval.height);
+  var img = x.getImageData(0, 0, tuval.width, tuval.height), T = donusum(F.kose), kareler = [], tum = [], r, c;
+  for (r = 0; r < z.satir; r++) for (c = 0; c < z.sutun; c++) {
+    if (levhaBul(r + z.b[0], c + z.b[1]) < 0) continue;
+    var u = c / (z.sutun - 1), v = r / (z.satir - 1), m = T(u, v), yan = T(u + (c < z.sutun - 1 ? 1 : -1) / (z.sutun - 1), v), alt = T(u, v + (r < z.satir - 1 ? 1 : -1) / (z.satir - 1));
+    var rad = Math.max(3, 0.22 * Math.min(Math.hypot(yan.x - m.x, yan.y - m.y), Math.hypot(alt.x - m.x, alt.y - m.y))), px = [];
+    for (var yy = Math.round(m.y - rad); yy <= m.y + rad; yy++) for (var xx = Math.round(m.x - rad); xx <= m.x + rad; xx++) {
+      if (xx < 0 || yy < 0 || xx >= img.width || yy >= img.height || Math.hypot(xx - m.x, yy - m.y) > rad) continue;
+      var i = 4 * (yy * img.width + xx), R = img.data[i], G = img.data[i + 1], B = img.data[i + 2];
+      px.push([R, G, B]); tum.push(Math.max(R, G, B));
+    }
+    kareler.push({ r: r + z.b[0], c: c + z.b[1], x: m.x, y: m.y, rad: rad / 0.22 * 0.34, px: px });
+  }
+  tum.sort(function (a, b) { return a - b; });
+  /* Siyah eşiği fotoğrafın aydınlığına göre ayarlanır */
+  var parlak = tum[Math.floor(tum.length * 0.75)] || 200, esik = Math.min(95, parlak * 0.4);
+  kareler.forEach(function (k) {
+    var kirmizi = 0, siyah = 0;
+    k.px.forEach(function (p) {
+      var enb = Math.max(p[0], p[1], p[2]), enk = Math.min(p[0], p[1], p[2]), fark = enb - enk;
+      var ton = fark && enb === p[0] ? 60 * (p[1] - p[2]) / fark : 180;
+      if (enb < esik) siyah++;
+      else if (ton > -30 && ton < 14 && fark > enb * 0.5) kirmizi++;
+    });
+    k.v = kirmizi > k.px.length * 0.45 ? 'k' : siyah > k.px.length * 0.5 ? 's' : '';
+    delete k.px;
+  });
+  F.bulunan = kareler;
+}
+function fotoCiz() {
+  var tuval = $('tuval'), x = tuval.getContext('2d'), z = boyut(), olcek = tuval.width / 400;
+  x.drawImage(F.resim, 0, 0, tuval.width, tuval.height);
+  var son = String.fromCharCode(64 + z.sutun), adlar = ['A1 (sol üst)', son + '1 (sağ üst)', son + z.satir + ' (sağ alt)', 'A' + z.satir + ' (sol alt)'];
+  if (!F.bulunan) {
+    F.kose.forEach(function (p, i) { x.fillStyle = '#F5B301'; x.beginPath(); x.arc(p.x, p.y, 7 * olcek, 0, 7); x.fill(); x.fillStyle = '#000'; x.font = 'bold ' + 10 * olcek + 'px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(i + 1, p.x, p.y); });
+    $('fotoNot').innerHTML = 'Köşedeki çukurun ortasına dokun: <b>' + adlar[F.kose.length] + '</b> (' + (F.kose.length + 1) + '/4)';
+  } else {
+    var say = { s: 0, k: 0 };
+    F.bulunan.forEach(function (k) {
+      if (k.v) say[k.v]++;
+      x.lineWidth = (k.v ? 3 : 1) * olcek; x.strokeStyle = k.v === 's' ? '#00E5FF' : k.v === 'k' ? '#FFEB3B' : 'rgba(255,255,255,.75)';
+      x.beginPath(); x.arc(k.x, k.y, k.rad, 0, 7); x.stroke();
+      if (k.v) { x.fillStyle = x.strokeStyle; x.font = 'bold ' + 12 * olcek + 'px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(k.v === 's' ? 'S' : 'K', k.x, k.y); }
+    });
+    $('fotoNot').innerHTML = 'Bulunan: <b>' + say.s + ' siyah (S), ' + say.k + ' kırmızı (K)</b>. Yanlış olan çukura dokunarak değiştir.';
+  }
+  $('fotoUygula').disabled = !F.bulunan;
+}
+function fotoAl(e) {
+  var dosya = e.target.files[0]; e.target.value = '';
+  if (!dosya) return;
+  if (!D.levha.length) return alert('Önce levhaları dizin.');
+  var img = new Image(), url = URL.createObjectURL(dosya);
+  img.onload = function () {
+    var o = Math.min(1, 1200 / Math.max(img.width, img.height)), tuval = $('tuval');
+    tuval.width = Math.round(img.width * o); tuval.height = Math.round(img.height * o);
+    F = { resim: img, kose: [], bulunan: null };
+    $('foto').hidden = false; fotoCiz(); $('foto').scrollIntoView({ behavior: 'smooth' });
+  };
+  img.onerror = function () { alert('Fotoğraf açılamadı.'); };
+  img.src = url;
+}
+$('kameraBtn').onclick = function () { $('kamera').click(); };
+$('galeriBtn').onclick = function () { $('galeri').click(); };
+$('kamera').onchange = fotoAl; $('galeri').onchange = fotoAl;
+$('tuval').onclick = function (e) {
+  var t = $('tuval'), kutu = t.getBoundingClientRect(), p = { x: (e.clientX - kutu.left) * t.width / kutu.width, y: (e.clientY - kutu.top) * t.height / kutu.height };
+  if (F.bulunan) {
+    var en = null, uz = 1e9;
+    F.bulunan.forEach(function (k) { var d = Math.hypot(k.x - p.x, k.y - p.y); if (d < uz) { uz = d; en = k; } });
+    if (en && uz < en.rad * 1.4) en.v = en.v === '' ? 's' : en.v === 's' ? 'k' : '';
+  } else { F.kose.push(p); if (F.kose.length === 4) tani(); }
+  fotoCiz();
+};
+$('fotoBastan').onclick = function () { F.kose = []; F.bulunan = null; fotoCiz(); };
+$('fotoKapat').onclick = function () { $('foto').hidden = true; F = { resim: null, kose: [], bulunan: null }; };
+$('fotoUygula').onclick = function () {
+  if (!F.bulunan) return;
+  bosalt(); F.bulunan.forEach(function (k) { D.t[k.r][k.c] = k.v; });
+  D.arac = 's'; $('fotoKapat').onclick(); ciz(); $('puan').scrollIntoView({ behavior: 'smooth' });
 };
 ciz();
 </script>
