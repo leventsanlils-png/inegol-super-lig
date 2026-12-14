@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0F1E3D">
+<title>Kulami Puanlama – İnegöl Süper Lig</title>
+<style>
+:root{--navy:#0F1E3D;--acc:#F5B301;--bg:#F3F5FA;--line:#DCE2EE;--muted:#4A5672}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--navy);-webkit-tap-highlight-color:transparent}
+header{background:var(--navy);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;display:flex;align-items:center;gap:10px}
+header a{color:var(--acc);font-weight:800;text-decoration:none;white-space:nowrap}
+header h1{font-size:17px;margin:0;flex:1;line-height:1.25}
+main{max-width:980px;margin:0 auto;padding:12px;display:grid;gap:12px}
+@media(min-width:820px){main{grid-template-columns:1.25fr 1fr;align-items:start}}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px;display:grid;gap:10px;min-width:0}
+h2{font-size:15px;margin:0}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;font-weight:800;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid #B9C3D6;background:#fff;color:var(--navy);cursor:pointer}
+button[aria-pressed="true"],button.p{background:var(--navy);border-color:var(--navy);color:#fff}
+button:disabled{opacity:.4}
+.grow{flex:1}
+#tahta{display:grid;background:#3A2A15;padding:4px;border-radius:12px;user-select:none;touch-action:manipulation;width:100%;max-width:560px;margin:0 auto}
+.h{aspect-ratio:1;min-width:0;min-height:0;padding:0;border:0 solid #3A2A15;border-radius:0;background:#E2C799;display:flex;align-items:center;justify-content:center}
+.h.bos{background:#F6EFE0;border:1px dashed #BFAF8E}
+.h i{display:block;width:74%;aspect-ratio:1;border-radius:50%;background:#B59566}
+.h i.s{background:radial-gradient(circle at 35% 30%,#666,#0b0b0b 60%)}
+.h i.k{background:radial-gradient(circle at 35% 30%,#ff8a80,#C62828 60%)}
+.h.dizi i{box-shadow:0 0 0 3px var(--acc)}
+.h.alan{background:#FFE9A8}
+.et{font-size:11px;font-weight:800;color:#F6EFE0;display:flex;align-items:center;justify-content:center;min-height:16px;min-width:16px}
+table{width:100%;border-collapse:collapse;text-align:center}
+th,td{padding:7px 4px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+td:first-child,th:first-child{text-align:left}
+tr.top td{font-size:24px;font-weight:900;border-bottom:0}
+#kazanan{background:var(--acc);border-radius:12px;padding:10px;font-weight:900;text-align:center}
+label{display:grid;gap:4px;font-size:13px;font-weight:700;color:var(--muted);flex:1 1 140px}
+input,select{font:inherit;min-height:44px;border:1px solid #B9C3D6;border-radius:10px;padding:0 10px;width:100%;background:#fff;color:var(--navy)}
+.not{font-size:13px;color:var(--muted);margin:0;line-height:1.45}
+.uyari{color:#B3261E;font-weight:700}
+.yazdir{display:none}
+[hidden]{display:none!important}
+@media print{
+  header,main{display:none}
+  .yazdir{display:block;padding:12mm;font-size:13pt}
+  .yazdir td,.yazdir th{border:1px solid #000}
+  .imza{display:flex;justify-content:space-between;margin-top:22mm;text-align:center}
+}
+</style>
+</head>
+<body>
+<header><a href="./">← Süper Lig</a><h1>Kulami Puanlama<br><small>İnegöl Akıl ve Zeka Oyunları Süper Ligi</small></h1></header>
+<main>
+<section class="card">
+  <div class="row" id="araclar">
+    <button data-arac="sira" class="grow">Sırayla</button>
+    <button data-arac="s" class="grow">● Siyah</button>
+    <button data-arac="k" class="grow" style="color:#C62828">● Kırmızı</button>
+    <button data-arac="sil" class="grow">Sil</button>
+  </div>
+  <div id="duzen" hidden>
+    <p class="not">Levha boyunu seç, sol üst köşesinin geleceği kareye dokun. Dizili levhaya dokunursan kalkar.</p>
+    <div class="row" id="boylar"></div>
+    <div class="row" style="margin-top:8px"><button id="temizDuzen">Tüm levhaları kaldır</button><button id="hazirDuzen">Hazır 8×8 dizilim</button></div>
+  </div>
+  <div id="tahta"></div>
+  <p class="not" id="durum" aria-live="polite"></p>
+  <div class="row">
+    <button id="geri" class="grow">Geri al</button>
+    <button id="temizle" class="grow">Bilyeleri temizle</button>
+    <button id="duzenBtn" class="grow">Levhaları düzenle</button>
+  </div>
+</section>
+
+<div style="display:grid;gap:12px;min-width:0">
+<section class="card">
+  <h2>Puan durumu</h2>
+  <table id="puan"></table>
+  <div id="kazanan"></div>
+  <p class="not">Sarı halka: 5+ sıra. Sarı zemin: en büyük alan (bilye dizerken görünür).</p>
+</section>
+<section class="card">
+  <h2>Maç bilgileri</h2>
+  <div class="row">
+    <label>Siyah – oyuncu<input id="sAd"></label><label>Siyah – okul<input id="sOkul"></label>
+  </div>
+  <div class="row">
+    <label>Kırmızı – oyuncu<input id="kAd"></label><label>Kırmızı – okul<input id="kOkul"></label>
+  </div>
+  <div class="row">
+    <label>Kademe<select id="kademe"><option>İlkokul</option><option>Ortaokul</option></select></label>
+    <label>Tur<input id="tur" inputmode="numeric"></label><label>Hakem<input id="hakem"></label>
+  </div>
+  <div class="row"><button id="kaydet" class="p grow">Sonucu kaydet</button><button id="yazdirBtn" class="grow">Tutanak yazdır / PDF</button></div>
+</section>
+<section class="card">
+  <h2>Kayıtlı sonuçlar (bu cihazda)</h2>
+  <div id="kayitlar"></div>
+  <div class="row"><button id="csv" class="grow">Excel (CSV) indir</button></div>
+</section>
+</div>
+</main>
+<div class="yazdir" id="tutanak"></div>
+
+<script>
+var N = 10, HARF = 'ABCDEFGHIJ';
+/* [satır, sütun, yükseklik, genişlik] – 17 levhalık hazır 8×8 dizilim */
+var HAZIR = [[0,0,2,2],[0,2,2,3],[0,5,3,2],[0,7,3,1],[2,0,2,1],[2,1,2,2],[2,3,1,2],[3,3,2,3],[3,6,1,2],[4,0,1,3],[4,6,2,2],[5,0,3,2],[5,2,2,1],[5,3,2,2],[5,5,3,1],[6,6,2,2],[7,2,1,3]];
+var ENVANTER = { 6: 4, 4: 5, 3: 4, 2: 4 };
+var BOYLAR = [[2,3],[3,2],[2,2],[1,3],[3,1],[1,2],[2,1]];
+
+function bosTahta() { var t = []; for (var r = 0; r < N; r++) { t.push(['','','','','','','','','','']); } return t; }
+function kopya(x) { return JSON.parse(JSON.stringify(x)); }
+var D = { levha: kopya(HAZIR), t: bosTahta(), arac: 'sira', sira: 's', duzen: false, boy: 0, gecmis: [], alan: {}, mac: {}, kayit: [] };
+try { var eski = JSON.parse(localStorage.getItem('kulami_v1')); if (eski && eski.t) { ['levha','t','sira','mac','kayit'].forEach(function (k) { if (eski[k]) D[k] = eski[k]; }); } } catch (e) {}
+function sakla() { try { localStorage.setItem('kulami_v1', JSON.stringify({ levha: D.levha, t: D.t, sira: D.sira, mac: D.mac, kayit: D.kayit })); } catch (e) {} }
+
+function levhaBul(r, c) { for (var i = 0; i < D.levha.length; i++) { var l = D.levha[i]; if (r >= l[0] && r < l[0] + l[2] && c >= l[1] && c < l[1] + l[3]) return i; } return -1; }
+
+/* ---------- Puanlama (TAZOF) ---------- */
+function hesapla() {
+  var P = { s: { levha: 0, sira: 0, alan: 0 }, k: { levha: 0, sira: 0, alan: 0 }, dizi: {}, alanKare: {}, say: { s: 0, k: 0 } };
+  var r, c;
+  for (r = 0; r < N; r++) for (c = 0; c < N; c++) if (D.t[r][c]) P.say[D.t[r][c]]++;
+  /* Levha: çoğunluk kimdeyse levhanın hazne sayısı kadar */
+  D.levha.forEach(function (l) {
+    var n = { s: 0, k: 0 };
+    for (var y = l[0]; y < l[0] + l[2]; y++) for (var x = l[1]; x < l[1] + l[3]; x++) if (D.t[y][x]) n[D.t[y][x]]++;
+    if (n.s > n.k) P.s.levha += l[2] * l[3]; else if (n.k > n.s) P.k.levha += l[2] * l[3];
+  });
+  function renk(y, x) { return y >= 0 && y < N && x >= 0 && x < N ? D.t[y][x] : ''; }
+  /* Sıra: yatay, dikey, iki çapraz; 5 ve üzeri her dizi uzunluğu kadar */
+  [[0,1],[1,0],[1,1],[1,-1]].forEach(function (d) {
+    for (r = 0; r < N; r++) for (c = 0; c < N; c++) {
+      var o = D.t[r][c];
+      if (!o || renk(r - d[0], c - d[1]) === o) continue;
+      var kareler = [], y = r, x = c;
+      while (renk(y, x) === o) { kareler.push(y + ',' + x); y += d[0]; x += d[1]; }
+      if (kareler.length >= 5) { P[o].sira += kareler.length; kareler.forEach(function (k) { P.dizi[k] = 1; }); }
+    }
+  });
+  /* Alan: yatay/dikey bağlı en büyük grup */
+  var gor = {}, enb = { s: [], k: [] };
+  for (r = 0; r < N; r++) for (c = 0; c < N; c++) {
+    var o = D.t[r][c];
+    if (!o || gor[r + ',' + c]) continue;
+    var yigin = [[r, c]], grup = []; gor[r + ',' + c] = 1;
+    while (yigin.length) {
+      var p = yigin.pop(); grup.push(p[0] + ',' + p[1]);
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(function (d) {
+        var y = p[0] + d[0], x = p[1] + d[1];
+        if (renk(y, x) === o && !gor[y + ',' + x]) { gor[y + ',' + x] = 1; yigin.push([y, x]); }
+      });
+    }
+    if (grup.length > enb[o].length) enb[o] = grup;
+  }
+  ['s','k'].forEach(function (o) { P[o].alan = enb[o].length; enb[o].forEach(function (k) { P.alanKare[k] = 1; }); P[o].toplam = P[o].levha + P[o].sira + P[o].alan; });
+  return P;
+}
+
+/* ---------- Ekran ---------- */
+var $ = function (id) { return document.getElementById(id); };
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function sinir() {
+  if (D.duzen || !D.levha.length) return [0, 0, N, N];
+  return [Math.min.apply(0, D.levha.map(function (l) { return l[0]; })), Math.min.apply(0, D.levha.map(function (l) { return l[1]; })),
+    Math.max.apply(0, D.levha.map(function (l) { return l[0] + l[2]; })), Math.max.apply(0, D.levha.map(function (l) { return l[1] + l[3]; }))];
+}
+function ad(o) { var varsayilan = o === 's' ? 'Siyah' : 'Kırmızı'; return D.mac[o + 'Ad'] || varsayilan; }
+function ciz() {
+  var P = hesapla(), b = sinir(), h = '<div></div>', r, c;
+  var tahta = $('tahta');
+  tahta.style.gridTemplateColumns = '18px repeat(' + (b[3] - b[1]) + ',minmax(0,1fr))';
+  for (c = b[1]; c < b[3]; c++) h += '<div class="et">' + HARF[c - b[1]] + '</div>';
+  for (r = b[0]; r < b[2]; r++) {
+    h += '<div class="et">' + (r - b[0] + 1) + '</div>';
+    for (c = b[1]; c < b[3]; c++) {
+      var i = levhaBul(r, c), k = r + ',' + c, st = '', sinif = 'h', o = D.t[r][c];
+      var etiket = HARF[c - b[1]] + (r - b[0] + 1) + ' ' + (o === 's' ? 'siyah' : o === 'k' ? 'kırmızı' : 'boş');
+      if (i < 0) sinif += ' bos';
+      else {
+        st = 'border-width:' + [[r - 1, c], [r, c + 1], [r + 1, c], [r, c - 1]].map(function (q) { return levhaBul(q[0], q[1]) === i ? '0' : '2px'; }).join(' ');
+        if (P.alanKare[k]) sinif += ' alan';
+        if (P.dizi[k]) sinif += ' dizi';
+      }
+      h += '<button class="' + sinif + '" style="' + st + '" data-r="' + r + '" data-c="' + c + '" aria-label="' + etiket + '">' + (i < 0 ? '' : '<i class="' + o + '"></i>') + '</button>';
+    }
+  }
+  tahta.innerHTML = h;
+
+  $('puan').innerHTML = '<tr><th></th><th>● ' + esc(ad('s')) + '</th><th style="color:#C62828">● ' + esc(ad('k')) + '</th></tr>' +
+    [['Levha', 'levha'], ['Sıra', 'sira'], ['Alan', 'alan'], ['Toplam', 'toplam']].map(function (x) { return '<tr class="' + (x[1] === 'toplam' ? 'top' : '') + '"><td>' + x[0] + '</td><td>' + P.s[x[1]] + '</td><td>' + P.k[x[1]] + '</td></tr>'; }).join('');
+  var oynandi = P.say.s + P.say.k > 0;
+  $('kazanan').textContent = !oynandi ? 'Bilyeleri tahtaya dizin' : P.s.toplam === P.k.toplam ? 'Berabere – 0,5 / 0,5' : ad(P.s.toplam > P.k.toplam ? 's' : 'k') + ' kazandı (' + Math.abs(P.s.toplam - P.k.toplam) + ' puan fark) – 1 / 0';
+
+  var uyari = [];
+  if (P.say.s > 28 || P.say.k > 28) uyari.push('Bir renkte 28’den fazla bilye var.');
+  if (D.levha.length !== 17) uyari.push('17 levhanın ' + D.levha.length + ' tanesi dizili.');
+  $('durum').innerHTML = 'Siyah ' + P.say.s + '/28 · Kırmızı ' + P.say.k + '/28' + (D.arac === 'sira' && !D.duzen ? ' · Sıradaki: <b>' + (D.sira === 's' ? 'Siyah' : 'Kırmızı') + '</b>' : '') + (uyari.length ? ' <span class="uyari">' + uyari.join(' ') + '</span>' : '');
+
+  $('araclar').hidden = D.duzen; $('duzen').hidden = !D.duzen; $('temizle').hidden = D.duzen; $('geri').hidden = D.duzen;
+  $('duzenBtn').textContent = D.duzen ? 'Düzenlemeyi bitir' : 'Levhaları düzenle';
+  $('geri').disabled = !D.gecmis.length;
+  document.querySelectorAll('[data-arac]').forEach(function (el) { el.setAttribute('aria-pressed', el.getAttribute('data-arac') === D.arac); });
+  $('boylar').innerHTML = BOYLAR.map(function (x, i) {
+    var n = x[0] * x[1], kalan = ENVANTER[n] - D.levha.filter(function (l) { return l[2] * l[3] === n; }).length;
+    return '<button data-boy="' + i + '" aria-pressed="' + (D.boy === i) + '">' + x[1] + ' en × ' + x[0] + ' boy <small>(' + kalan + ')</small></button>';
+  }).join('');
+  $('kayitlar').innerHTML = D.kayit.length ? '<table><tr><th>Maç</th><th>Skor</th><th></th></tr>' + D.kayit.map(function (m, i) {
+    return '<tr><td>' + esc(m.sAd) + ' – ' + esc(m.kAd) + '<br><small>' + esc(m.kademe) + (m.tur ? ' · ' + esc(m.tur) + '. tur' : '') + '</small></td><td><b>' + m.s.toplam + ' – ' + m.k.toplam + '</b></td><td><button data-sil="' + i + '" aria-label="Kaydı sil">✕</button></td></tr>';
+  }).join('') + '</table>' : '<p class="not">Henüz kayıt yok.</p>';
+  sakla();
+}
+
+/* ---------- Olaylar ---------- */
+$('tahta').addEventListener('click', function (e) {
+  var el = e.target.closest('[data-r]'); if (!el) return;
+  var r = +el.dataset.r, c = +el.dataset.c, i = levhaBul(r, c);
+  if (D.duzen) {
+    if (i >= 0) D.levha.splice(i, 1);
+    else {
+      var h = BOYLAR[D.boy][0], w = BOYLAR[D.boy][1];
+      if (D.levha.filter(function (l) { return l[2] * l[3] === h * w; }).length >= ENVANTER[h * w]) return alert('Bu boydaki levhaların hepsi dizildi.');
+      if (r + h > N || c + w > N) return alert('Levha sınırın dışına taşıyor.');
+      for (var y = r; y < r + h; y++) for (var x = c; x < c + w; x++) if (levhaBul(y, x) >= 0) return alert('Levha başka bir levhanın üstüne geliyor.');
+      D.levha.push([r, c, h, w]);
+    }
+    return ciz();
+  }
+  if (i < 0) return;
+  var onceki = { r: r, c: c, v: D.t[r][c], sira: D.sira };
+  if (D.arac === 'sil') { if (!D.t[r][c]) return; D.t[r][c] = ''; }
+  else if (D.arac === 'sira') { if (D.t[r][c]) return; D.t[r][c] = D.sira; D.sira = D.sira === 's' ? 'k' : 's'; }
+  else { if (D.t[r][c] === D.arac) return; D.t[r][c] = D.arac; }
+  D.gecmis.push(onceki); ciz();
+});
+document.addEventListener('click', function (e) {
+  var el = e.target.closest('button'); if (!el) return;
+  if (el.dataset.arac) { D.arac = el.dataset.arac; ciz(); }
+  if (el.dataset.boy) { D.boy = +el.dataset.boy; ciz(); }
+  if (el.dataset.sil && confirm('Bu kayıt silinsin mi?')) { D.kayit.splice(+el.dataset.sil, 1); ciz(); }
+});
+$('geri').onclick = function () { var g = D.gecmis.pop(); if (!g) return; D.t[g.r][g.c] = g.v; D.sira = g.sira; ciz(); };
+function bosalt() { D.t = bosTahta(); D.gecmis = []; D.sira = 's'; }
+$('temizle').onclick = function () { if (confirm('Tüm bilyeler kaldırılsın mı?')) { bosalt(); ciz(); } };
+$('duzenBtn').onclick = function () {
+  if (!D.duzen && D.t.some(function (s) { return s.some(Boolean); }) && !confirm('Levhaları düzenlemek bilyeleri temizler. Devam edilsin mi?')) return;
+  if (!D.duzen) bosalt();
+  D.duzen = !D.duzen; ciz();
+};
+$('temizDuzen').onclick = function () { D.levha = []; ciz(); };
+$('hazirDuzen').onclick = function () { D.levha = kopya(HAZIR); ciz(); };
+['sAd','sOkul','kAd','kOkul','kademe','tur','hakem'].forEach(function (id) {
+  if (D.mac[id]) $(id).value = D.mac[id];
+  $(id).addEventListener('input', function () { D.mac[id] = $(id).value; ciz(); });
+});
+function macSonucu() {
+  var P = hesapla(), m = { tarih: new Date().toLocaleDateString('tr-TR'), sAd: ad('s'), sOkul: D.mac.sOkul || '', kAd: ad('k'), kOkul: D.mac.kOkul || '', kademe: $('kademe').value, tur: D.mac.tur || '', hakem: D.mac.hakem || '', s: P.s, k: P.k };
+  return P.say.s + P.say.k ? m : null;
+}
+$('kaydet').onclick = function () { var m = macSonucu(); if (!m) return alert('Önce bilyeleri dizin.'); D.kayit.unshift(m); ciz(); alert('Sonuç kaydedildi.'); };
+function tutanakYaz() {
+  var m = macSonucu();
+  $('tutanak').innerHTML = !m ? '<p>Tahtada bilye yok.</p>' : '<h2>İnegöl Akıl ve Zeka Oyunları Süper Ligi<br>Kulami Maç Tutanağı</h2><p>' + esc(m.tarih) + ' · ' + esc(m.kademe) + (m.tur ? ' · ' + esc(m.tur) + '. tur' : '') + '</p><table><tr><th></th><th>Siyah</th><th>Kırmızı</th></tr>' +
+    [['Oyuncu', m.sAd, m.kAd], ['Okul', m.sOkul, m.kOkul], ['Levha', m.s.levha, m.k.levha], ['Sıra', m.s.sira, m.k.sira], ['Alan', m.s.alan, m.k.alan], ['Toplam', m.s.toplam, m.k.toplam]].map(function (x) { return '<tr><td>' + x[0] + '</td><td>' + esc(x[1]) + '</td><td>' + esc(x[2]) + '</td></tr>'; }).join('') +
+    '</table><p><b>' + esc($('kazanan').textContent) + '</b></p><div class="imza"><div>Siyah oyuncu<br><br>İmza</div><div>Hakem<br>' + esc(m.hakem) + '<br>İmza</div><div>Kırmızı oyuncu<br><br>İmza</div></div>';
+}
+window.addEventListener('beforeprint', tutanakYaz);
+$('yazdirBtn').onclick = function () { tutanakYaz(); window.print(); };
+$('csv').onclick = function () {
+  if (!D.kayit.length) return alert('Henüz kayıt yok.');
+  var satir = [['Tarih','Kademe','Tur','Hakem','Siyah','Siyah okul','Levha','Sıra','Alan','Toplam','Kırmızı','Kırmızı okul','Levha','Sıra','Alan','Toplam']].concat(D.kayit.map(function (m) { return [m.tarih, m.kademe, m.tur, m.hakem, m.sAd, m.sOkul, m.s.levha, m.s.sira, m.s.alan, m.s.toplam, m.kAd, m.kOkul, m.k.levha, m.k.sira, m.k.alan, m.k.toplam]; }));
+  var metin = '﻿' + satir.map(function (s) { return s.map(function (x) { var v = String(x); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }).join(';'); }).join('\r\n');
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([metin], { type: 'text/csv' })); a.download = 'kulami-sonuclari.csv'; document.body.appendChild(a); a.click(); a.remove();
+};
+ciz();
+</script>
+</body>
+</html>
