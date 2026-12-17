@@ -50,7 +50,7 @@ input,select{font:inherit;min-height:44px;border:1px solid #B9C3D6;border-radius
 </style>
 </head>
 <body>
-<header><a href="./">← Süper Lig</a><h1>Kulami Puanlama<br><small>İnegöl Akıl ve Zeka Oyunları Süper Ligi</small></h1></header>
+<header><a href="./">← Süper Lig</a><h1>Kulami Puanlama <small>v3</small><br><small>İnegöl Akıl ve Zeka Oyunları Süper Ligi</small></h1></header>
 <main>
 <section class="card">
   <div class="row" id="araclar">
@@ -71,7 +71,7 @@ input,select{font:inherit;min-height:44px;border:1px solid #B9C3D6;border-radius
   <div id="foto" hidden>
     <p class="not" id="fotoNot" aria-live="polite"></p>
     <canvas id="tuval" style="width:100%;border-radius:12px;touch-action:manipulation"></canvas>
-    <div class="row" style="margin-top:8px"><button id="fotoUygula" class="p grow" disabled>Puanı hesapla</button><button id="fotoBastan" class="grow">Köşeleri yeniden seç</button><button id="fotoKapat" class="grow">Vazgeç</button></div>
+    <div class="row" style="margin-top:8px"><button id="fotoUygula" class="p grow" disabled>Tamam, sonucu göster</button><button id="fotoBastan" class="grow">Köşeleri elle seç</button><button id="fotoKapat" class="grow">Vazgeç</button></div>
   </div>
   <div id="tahta"></div>
   <p class="not" id="durum" aria-live="polite"></p>
@@ -297,6 +297,50 @@ function donusum(q) {
     return { x: ((p1.x - p0.x + g * p1.x) * u + (p3.x - p0.x + h * p3.x) * v + p0.x) / w, y: ((p1.y - p0.y + g * p1.y) * u + (p3.y - p0.y + h * p3.y) * v + p0.y) / w };
   };
 }
+/* Fotoğraftaki ahşap tahtayı bulur: en büyük ahşap renkli bölgenin dört dış köşesi */
+function otoKose() {
+  var tuval = $('tuval'), x = tuval.getContext('2d'), w = tuval.width, h = tuval.height, st = 3;
+  x.drawImage(F.resim, 0, 0, w, h);
+  var d = x.getImageData(0, 0, w, h).data, gw = Math.floor(w / st), gh = Math.floor(h / st), m = new Uint8Array(gw * gh), i, j;
+  for (j = 0; j < gh; j++) for (i = 0; i < gw; i++) {
+    var q = 4 * (j * st * w + i * st), R = d[q], G = d[q + 1], B = d[q + 2], mx = Math.max(R, G, B), mn = Math.min(R, G, B);
+    if (mx < 70 || mx - mn < mx * 0.2 || mx !== R) continue;
+    var ton = 60 * (G - B) / (mx - mn);
+    if (ton >= 6 && ton <= 62) m[j * gw + i] = 1;
+  }
+  var gor = new Uint8Array(gw * gh), enIyi = null, yigin = new Int32Array(gw * gh);
+  for (var s0 = 0; s0 < m.length; s0++) {
+    if (!m[s0] || gor[s0]) continue;
+    var top = 0, liste = []; yigin[top++] = s0; gor[s0] = 1;
+    while (top) {
+      var k = yigin[--top]; liste.push(k);
+      var ki = k % gw, kj = (k - ki) / gw;
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (dd) {
+        var ni = ki + dd[0], nj = kj + dd[1];
+        if (ni < 0 || nj < 0 || ni >= gw || nj >= gh) return;
+        var nk = nj * gw + ni; if (m[nk] && !gor[nk]) { gor[nk] = 1; yigin[top++] = nk; }
+      });
+    }
+    if (!enIyi || liste.length > enIyi.length) enIyi = liste;
+  }
+  if (!enIyi || enIyi.length < gw * gh * 0.08) return null;
+  var tl = null, tr = null, br = null, bl = null, v = [];
+  enIyi.forEach(function (k) {
+    var ci = k % gw, cj = (k - ci) / gw, a1 = ci + cj, a2 = ci - cj;
+    if (!tl || a1 < tl.a) tl = { a: a1, x: ci * st, y: cj * st };
+    if (!br || a1 > br.a) br = { a: a1, x: ci * st, y: cj * st };
+    if (!tr || a2 > tr.a) tr = { a: a2, x: ci * st, y: cj * st };
+    if (!bl || a2 < bl.a) bl = { a: a2, x: ci * st, y: cj * st };
+    var q = 4 * (cj * st * w + ci * st); v.push(Math.max(d[q], d[q + 1], d[q + 2]));
+  });
+  v.sort(function (p, q) { return p - q; });
+  return { dis: [tl, tr, br, bl], parlak: v[Math.floor(v.length * 0.5)] };
+}
+/* Dış köşelerden çukur merkezlerinin köşelerini bulur (levha kenar payı ≈ 0,35 hücre) */
+function icKose(dis, z) {
+  var T = donusum(dis), mg = 0.35, u0 = mg / (z.sutun - 1 + 2 * mg), v0 = mg / (z.satir - 1 + 2 * mg);
+  return [T(u0, v0), T(1 - u0, v0), T(1 - u0, 1 - v0), T(u0, 1 - v0)];
+}
 function tani() {
   var z = boyut(), tuval = $('tuval'), x = tuval.getContext('2d');
   x.drawImage(F.resim, 0, 0, tuval.width, tuval.height);
@@ -304,29 +348,41 @@ function tani() {
   for (r = 0; r < z.satir; r++) for (c = 0; c < z.sutun; c++) {
     if (levhaBul(r + z.b[0], c + z.b[1]) < 0) continue;
     var u = c / (z.sutun - 1), v = r / (z.satir - 1), m = T(u, v), yan = T(u + (c < z.sutun - 1 ? 1 : -1) / (z.sutun - 1), v), alt = T(u, v + (r < z.satir - 1 ? 1 : -1) / (z.satir - 1));
-    var rad = Math.max(3, 0.22 * Math.min(Math.hypot(yan.x - m.x, yan.y - m.y), Math.hypot(alt.x - m.x, alt.y - m.y))), px = [];
-    for (var yy = Math.round(m.y - rad); yy <= m.y + rad; yy++) for (var xx = Math.round(m.x - rad); xx <= m.x + rad; xx++) {
-      if (xx < 0 || yy < 0 || xx >= img.width || yy >= img.height || Math.hypot(xx - m.x, yy - m.y) > rad) continue;
-      var i = 4 * (yy * img.width + xx), R = img.data[i], G = img.data[i + 1], B = img.data[i + 2];
-      px.push([R, G, B]); tum.push(Math.max(R, G, B));
+    var cs = Math.min(Math.hypot(yan.x - m.x, yan.y - m.y), Math.hypot(alt.x - m.x, alt.y - m.y)), wr = 0.5 * cs, px = [];
+    for (var yy = Math.round(m.y - wr); yy <= m.y + wr; yy++) for (var xx = Math.round(m.x - wr); xx <= m.x + wr; xx++) {
+      if (xx < 0 || yy < 0 || xx >= img.width || yy >= img.height || Math.hypot(xx - m.x, yy - m.y) > wr) continue;
+      var i = 4 * (yy * img.width + xx);
+      px.push([xx, yy, img.data[i], img.data[i + 1], img.data[i + 2]]); tum.push(Math.max(img.data[i], img.data[i + 1], img.data[i + 2]));
     }
-    kareler.push({ r: r + z.b[0], c: c + z.b[1], x: m.x, y: m.y, rad: rad / 0.22 * 0.34, px: px });
+    kareler.push({ r: r + z.b[0], c: c + z.b[1], x: m.x, y: m.y, cs: cs, rad: 0.34 * cs, px: px });
   }
   tum.sort(function (a, b) { return a - b; });
   /* Siyah eşiği fotoğrafın aydınlığına göre ayarlanır */
-  var parlak = tum[Math.floor(tum.length * 0.75)] || 200, esik = Math.min(95, parlak * 0.4);
+  var parlak = tum[Math.floor(tum.length * 0.7)] || 200, esik = Math.min(95, parlak * 0.4);
+  function sinif(p) {
+    var enb = Math.max(p[2], p[3], p[4]), enk = Math.min(p[2], p[3], p[4]), fark = enb - enk;
+    var ton = fark && enb === p[2] ? 60 * (p[3] - p[4]) / fark : 180;
+    if (enb < esik) return 1;
+    return ton > -30 && ton < 14 && fark > enb * 0.5 ? 2 : 0;
+  }
   kareler.forEach(function (k) {
-    var kirmizi = 0, siyah = 0;
-    k.px.forEach(function (p) {
-      var enb = Math.max(p[0], p[1], p[2]), enk = Math.min(p[0], p[1], p[2]), fark = enb - enk;
-      var ton = fark && enb === p[0] ? 60 * (p[1] - p[2]) / fark : 180;
-      if (enb < esik) siyah++;
-      else if (ton > -30 && ton < 14 && fark > enb * 0.5) kirmizi++;
-    });
-    k.v = kirmizi > k.px.length * 0.45 ? 'k' : siyah > k.px.length * 0.5 ? 's' : '';
+    var g = [[], [], []];
+    k.px.forEach(function (p) { g[sinif(p)].push(p); });
+    var sec = g[2].length > g[1].length ? 2 : 1, L = g[sec], cx = 0, cy = 0;
+    k.v = '';
+    if (L.length) {
+      L.forEach(function (p) { cx += p[0]; cy += p[1]; }); cx /= L.length; cy /= L.length;
+      var yakin = L.filter(function (p) { return Math.hypot(p[0] - cx, p[1] - cy) < 0.3 * k.cs; }).length;
+      /* Bilye alanı ≈ 0,24·hücre²; yarısından azı gölge/çizgidir */
+      if (yakin > 0.1 * k.cs * k.cs) { k.v = sec === 2 ? 'k' : 's'; k.x = cx; k.y = cy; }
+    }
     delete k.px;
   });
   F.bulunan = kareler;
+}
+function uygula() {
+  if (!F.bulunan) return;
+  bosalt(); F.bulunan.forEach(function (k) { D.t[k.r][k.c] = k.v; }); D.arac = 's'; ciz();
 }
 function fotoCiz() {
   var tuval = $('tuval'), x = tuval.getContext('2d'), z = boyut(), olcek = tuval.width / 400;
@@ -343,7 +399,7 @@ function fotoCiz() {
       x.beginPath(); x.arc(k.x, k.y, k.rad, 0, 7); x.stroke();
       if (k.v) { x.fillStyle = x.strokeStyle; x.font = 'bold ' + 12 * olcek + 'px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(k.v === 's' ? 'S' : 'K', k.x, k.y); }
     });
-    $('fotoNot').innerHTML = 'Bulunan: <b>' + say.s + ' siyah (S), ' + say.k + ' kırmızı (K)</b>. Yanlış olan çukura dokunarak değiştir.';
+    $('fotoNot').innerHTML = 'Bulunan: <b>' + say.s + ' siyah (S), ' + say.k + ' kırmızı (K)</b>. Puan aşağıda hesaplandı. Yanlış olan çukura dokunarak değiştir (siyah → kırmızı → boş).';
   }
   $('fotoUygula').disabled = !F.bulunan;
 }
@@ -356,7 +412,12 @@ function fotoAl(e) {
     var o = Math.min(1, 1200 / Math.max(img.width, img.height)), tuval = $('tuval');
     tuval.width = Math.round(img.width * o); tuval.height = Math.round(img.height * o);
     F = { resim: img, kose: [], bulunan: null };
-    $('foto').hidden = false; fotoCiz(); $('foto').scrollIntoView({ behavior: 'smooth' });
+    $('foto').hidden = false;
+    var o = null; try { o = otoKose(); } catch (er) {}
+    if (o) { F.kose = icKose(o.dis, boyut()); tani(); uygula(); }
+    fotoCiz();
+    if (!o) $('fotoNot').innerHTML = 'Tahta otomatik bulunamadı. ' + $('fotoNot').innerHTML;
+    $('foto').scrollIntoView({ behavior: 'smooth' });
   };
   img.onerror = function () { alert('Fotoğraf açılamadı.'); };
   img.src = url;
@@ -369,17 +430,13 @@ $('tuval').onclick = function (e) {
   if (F.bulunan) {
     var en = null, uz = 1e9;
     F.bulunan.forEach(function (k) { var d = Math.hypot(k.x - p.x, k.y - p.y); if (d < uz) { uz = d; en = k; } });
-    if (en && uz < en.rad * 1.4) en.v = en.v === '' ? 's' : en.v === 's' ? 'k' : '';
-  } else { F.kose.push(p); if (F.kose.length === 4) tani(); }
+    if (en && uz < en.rad * 1.4) { en.v = en.v === '' ? 's' : en.v === 's' ? 'k' : ''; uygula(); }
+  } else { F.kose.push(p); if (F.kose.length === 4) { tani(); uygula(); } }
   fotoCiz();
 };
 $('fotoBastan').onclick = function () { F.kose = []; F.bulunan = null; fotoCiz(); };
 $('fotoKapat').onclick = function () { $('foto').hidden = true; F = { resim: null, kose: [], bulunan: null }; };
-$('fotoUygula').onclick = function () {
-  if (!F.bulunan) return;
-  bosalt(); F.bulunan.forEach(function (k) { D.t[k.r][k.c] = k.v; });
-  D.arac = 's'; $('fotoKapat').onclick(); ciz(); $('puan').scrollIntoView({ behavior: 'smooth' });
-};
+$('fotoUygula').onclick = function () { uygula(); $('fotoKapat').onclick(); $('puan').scrollIntoView({ behavior: 'smooth' }); };
 ciz();
 </script>
 </body>
